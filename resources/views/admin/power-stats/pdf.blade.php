@@ -1,5 +1,5 @@
 <!DOCTYPE html><html><head><meta charset="utf-8"><style>
-body{font-family:DejaVu Sans,sans-serif;font-size:9px;color:#1c2934}h1{color:#24527a}h2{font-size:14px}table{width:100%;border-collapse:collapse;margin:8px 0 16px}td,th{border:1px solid #ccd6df;padding:5px}th{background:#4478ae;color:white}tr:nth-child(even){background:#edf3f9}.subtotal{font-weight:bold;background:#d9e7f5}
+body{font-family:DejaVu Sans,sans-serif;font-size:9px;color:#1c2934} .summary-card{width:24%;display:inline-block;vertical-align:top;border:1px solid #d5dce3;padding:9px 5px;box-sizing:border-box;min-height:63px;margin-right:0.5%} .summary-label{font-size:9px;color:#59636e;margin-bottom:7px} .summary-value{font-size:14px;font-weight:bold;color:#18242d} .owner-summary th{background:#eef2f7;color:#172533;text-align:left} .owner-summary td:last-child{text-align:right} .owner-summary .subtotal td{background:#dce8f4;font-weight:bold} .negative{color:#b42318;font-weight:bold} .positive{color:#13804a;font-weight:bold} .report-section{page-break-inside:avoid}h1{color:#24527a}h2{font-size:14px}table{width:100%;border-collapse:collapse;margin:8px 0 16px}td,th{border:1px solid #ccd6df;padding:5px}th{background:#4478ae;color:white}tr:nth-child(even){background:#edf3f9}.subtotal{font-weight:bold;background:#d9e7f5}
 </style></head><body>
 <h1>AVM Utility Stats — {{ $scope === 'owner' ? "Owner's Report" : ($scope === 'all_apartments' ? 'All Apartments' : \App\Support\UtilityStats::display($unit)) }}</h1>
 <p>Reporting period: {{ $start }} to {{ $end }}. All amounts in NGN. {{ $scope === 'owner' ? 'Owner expenses included.' : 'Electricity-only report; diesel and miscellaneous expenses excluded.' }}</p>
@@ -15,21 +15,39 @@ $balance = $vended - $expenditure;
 $categoryLabels = ['repair_maintenance' => 'Repair & maintenance', 'generator_maintenance' => 'Generator servicing & maintenance', 'other' => 'Other miscellaneous'];
 @endphp
 <h2>Summary for {{ $start }} to {{ $end }}</h2>
-<table><tbody>
-<tr><td>Electricity vended</td><td>₦{{ number_format($vended,2) }}</td></tr>
-<tr><td>Electricity unit cost</td><td>₦{{ number_format($unitCost,2) }}</td></tr>
-<tr><td>Total electricity units purchased</td><td>{{ number_format($kwhTotal,2) }} kWh</td></tr>
-<tr><td>Electricity transactions</td><td>{{ $rows->count() }}</td></tr>
 @if($scope === 'owner')
-<tr><td>Electricity bill (EKEDC &amp; Power)</td><td>₦{{ number_format($billTotal,2) }}</td></tr>
-<tr><td>Diesel supplied</td><td>₦{{ number_format($dieselTotal,2) }}</td></tr>
-@foreach($categoryLabels as $category => $label)
-<tr><td>{{ $label }}</td><td>₦{{ number_format($miscRows->filter(fn($m) => ($m->category ?? 'other') === $category)->sum('amount'),2) }}</td></tr>
-@endforeach
-<tr class="subtotal"><td>Total power expenditure (electricity bill + diesel + miscellaneous)</td><td>₦{{ number_format($expenditure,2) }}</td></tr>
-<tr class="subtotal"><td>Balance (electricity vended less expenditure)</td><td>{{ $balance < 0 ? '−' : '' }}₦{{ number_format(abs($balance),2) }} {{ $balance < 0 ? '(Negative)' : '' }}</td></tr>
-@endif
+@php
+$repairTotal = $miscRows->filter(fn($m) => ($m->category ?? 'other') === 'repair_maintenance')->sum('amount');
+$generatorTotal = $miscRows->filter(fn($m) => ($m->category ?? 'other') === 'generator_maintenance')->sum('amount');
+$otherTotal = $miscRows->filter(fn($m) => !in_array(($m->category ?? 'other'), ['repair_maintenance','generator_maintenance']))->sum('amount');
+@endphp
+<div class="report-section">
+<div class="summary-card"><div class="summary-label">Electricity vended</div><div class="summary-value">₦{{ number_format($vended,2) }}</div></div>
+<div class="summary-card"><div class="summary-label">Electricity bill (EKEDC &amp; Power)</div><div class="summary-value">₦{{ number_format($billTotal,2) }}</div></div>
+<div class="summary-card"><div class="summary-label">Diesel supplied</div><div class="summary-value">₦{{ number_format($dieselTotal,2) }}</div></div>
+<div class="summary-card"><div class="summary-label">Servicing, maintenance &amp; miscellaneous</div><div class="summary-value">₦{{ number_format($miscTotal,2) }}</div></div>
+<table class="owner-summary"><tbody>
+<tr><th>Electricity bill</th><td>₦{{ number_format($billTotal,2) }}</td></tr>
+<tr><th>Repair &amp; maintenance</th><td>₦{{ number_format($repairTotal,2) }}</td></tr>
+<tr><th>Diesel supply</th><td>₦{{ number_format($dieselTotal,2) }}</td></tr>
+<tr><th>Generator servicing &amp; maintenance</th><td>₦{{ number_format($generatorTotal,2) }}</td></tr>
+<tr><th>Other miscellaneous</th><td>₦{{ number_format($otherTotal,2) }}</td></tr>
+<tr class="subtotal"><td>Total power expenditure</td><td>₦{{ number_format($expenditure,2) }}</td></tr>
+<tr><th>Electricity vended</th><td>₦{{ number_format($vended,2) }}</td></tr>
+<tr class="subtotal"><td>Balance (vended − expenditure)</td><td class="{{ $balance < 0 ? 'negative' : 'positive' }}">{{ $balance < 0 ? '−' : '' }}₦{{ number_format(abs($balance),2) }} ({{ $balance < 0 ? 'Negative' : 'Positive' }})</td></tr>
 </tbody></table>
+<p>Electricity cost of units: ₦{{ number_format($unitCost,2) }} | Total purchased: {{ number_format($kwhTotal,2) }} kWh | Transactions: {{ $rows->count() }}</p>
+<p>Electricity bills, diesel and miscellaneous expenses are counted once. Missing entries within the selected date range appear as ₦0.00.</p>
+</div>
+@else
+<table class="owner-summary"><tbody>
+<tr><th>Electricity vended</th><td>₦{{ number_format($vended,2) }}</td></tr>
+<tr><th>Electricity cost of units</th><td>₦{{ number_format($unitCost,2) }}</td></tr>
+<tr><th>Total electricity purchased</th><td>{{ number_format($kwhTotal,2) }} kWh</td></tr>
+<tr><th>Transactions</th><td>{{ $rows->count() }}</td></tr>
+</tbody></table>
+<p>Apartment reports exclude electricity bills, diesel and miscellaneous expenses.</p>
+@endif
 @if($scope === 'owner')
 <h2>Miscellaneous expense breakdown</h2>
 <table><thead><tr><th>Date</th><th>Description</th><th>Category</th><th>Amount (₦)</th></tr></thead><tbody>

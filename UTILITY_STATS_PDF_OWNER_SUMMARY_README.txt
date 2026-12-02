@@ -1,0 +1,1 @@
+Apply after the 20261202184500 PDF patch. Owner PDF shows the same four cards and expenditure/balance breakdown as the filtered dashboard at the top. Apartment PDFs remain electricity-only. No migrations required.
