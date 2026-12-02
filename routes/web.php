@@ -51,6 +51,15 @@ Route::get('invoices/{invoice}/pay', 'InvoicePaymentController@show')
 
 
 Route::group(['middleware' => 'admin', 'prefix' => 'admin'], function () {
+    // POWER-STATS-MODULE-20261202
+    Route::get('power-stats', 'Admin\PowerStats\PowerStatsController@index')->name('admin.power-stats.index');
+    Route::post('power-stats/sync', 'Admin\PowerStats\PowerStatsController@sync')->middleware('throttle:2,10')->name('admin.power-stats.sync');
+    Route::post('power-stats/import', 'Admin\PowerStats\PowerStatsController@importCsv')->name('admin.power-stats.import');
+    Route::post('power-stats/diesel', 'Admin\PowerStats\PowerStatsController@diesel')->name('admin.power-stats.diesel');
+    Route::post('power-stats/meter', 'Admin\PowerStats\PowerStatsController@meter')->name('admin.power-stats.meter');
+    Route::get('power-stats/export.csv', 'Admin\PowerStats\PowerStatsController@csv')->name('admin.power-stats.csv');
+    Route::get('power-stats/export.pdf', 'Admin\PowerStats\PowerStatsController@pdf')->name('admin.power-stats.pdf');
+
     Route::get('properties/{property:id}/channel-pricing', 'Admin\ChannexPro\ChannelPricingController@index')->name('admin.channel-pricing.index');
     Route::put('properties/{property:id}/channel-pricing', 'Admin\ChannexPro\ChannelPricingController@update')->middleware('throttle:10,1,source-price:')->name('admin.channel-pricing.update');
     Route::get('photo-finder', 'Admin\Image\PhotoFinderController@index')->name('admin.photo-finder.index');

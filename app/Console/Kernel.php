@@ -26,6 +26,12 @@ class Kernel extends ConsoleKernel
     {
         // $schedule->job(new \App\Jobs\SendAbandonedBookingNotifications)->everyMinute();
         $schedule->job(new \App\Jobs\ProcessChannexAriOutbox)->everyMinute();
+        // Only enable after confirming the vendor's authenticated iframe and paging protocol.
+        $schedule->command('power-stats:sync')->dailyAt('03:20')->withoutOverlapping()->when(function () {
+            if (!config('power_stats.sync_enabled', false)) return false;
+            $last = \Illuminate\Support\Facades\DB::table('power_sync_runs')->where('status', 'completed')->max('finished_at');
+            return !$last || \Carbon\Carbon::parse($last)->lte(now()->subDays(14));
+        });
     }
 
     /**

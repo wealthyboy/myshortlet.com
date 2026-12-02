@@ -82,6 +82,11 @@
                     </div>
                 </div>
                 <ul class="nav">
+                    {{-- POWER-STATS-MODULE-20261202 --}}
+                    <li class="{{ request()->routeIs('admin.power-stats.*') ? 'active' : '' }}">
+                        <a href="{{ route('admin.power-stats.index') }}"><i class="fa fa-bolt"></i><p> Power Stats </p></a>
+                    </li>
+
 
                     <li>
                         <a href="/admin">

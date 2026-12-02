@@ -1,0 +1,22 @@
+HTTP/1.1 302 Found
+Date: Sat, 28 Nov 2026 16:40:38 GMT
+Server: Apache/2.4.7 (Ubuntu)
+X-Powered-By: PHP/5.5.9-1ubuntu4.29
+Expires: Thu, 19 Nov 1981 08:52:00 GMT
+Cache-Control: no-store, no-cache, must-revalidate, post-check=0, pre-check=0
+Pragma: no-cache
+location: backoffice/clientservices/
+Content-Length: 0
+Content-Type: text/html
+
+HTTP/1.1 200 OK
+Date: Sat, 28 Nov 2026 16:40:38 GMT
+Server: Apache/2.4.7 (Ubuntu)
+X-Powered-By: PHP/5.5.9-1ubuntu4.29
+Expires: Thu, 19 Nov 1981 08:52:00 GMT
+Cache-Control: no-store, no-cache, must-revalidate, post-check=0, pre-check=0
+Pragma: no-cache
+Vary: Accept-Encoding
+Content-Length: 530
+Content-Type: text/html
+
