@@ -31,10 +31,17 @@ class PowerStatsController extends Controller
         $misc = $scope === 'owner' ? DB::table('power_miscellaneous_expenses')->whereBetween('expense_date',[$start,$end])->sum('amount') : 0;
         $dieselRows = $scope === 'owner' ? DB::table('power_diesel_purchases')->whereBetween('purchase_date',[$start,$end])->orderBy('purchase_date','desc')->get() : collect();
         $miscRows = $scope === 'owner' ? DB::table('power_miscellaneous_expenses')->whereBetween('expense_date',[$start,$end])->orderBy('expense_date','desc')->get() : collect();
+        $electricityBill = $scope === 'owner' ? DB::table('power_utility_bills')->whereBetween('bill_date',[$start,$end])->sum('amount') : 0;
+        $billRows = $scope === 'owner' ? DB::table('power_utility_bills')->whereBetween('bill_date',[$start,$end])->orderBy('bill_date','desc')->get() : collect();
+        $repairMaintenance = $scope === 'owner' ? DB::table('power_miscellaneous_expenses')->whereBetween('expense_date',[$start,$end])->where('category','repair_maintenance')->sum('amount') : 0;
+        $generatorMaintenance = $scope === 'owner' ? DB::table('power_miscellaneous_expenses')->whereBetween('expense_date',[$start,$end])->where('category','generator_maintenance')->sum('amount') : 0;
+        $otherMisc = $misc - $repairMaintenance - $generatorMaintenance;
+        $totalPowerExpenditure = $electricityBill + $diesel + $misc;
+        $powerBalance = $summary->amount - $totalPowerExpenditure;
         $sync = DB::table('power_sync_runs')->orderByDesc('id')->first();
         $meters = DB::table('power_meters')->orderBy('external_label')->get();
         $allCount = DB::table('power_transactions')->count();
-        return view('admin.power-stats.index',compact('month','start','end','scope','unit','summary','byMeter','transactions','diesel','misc','dieselRows','miscRows','sync','meters','allCount'));
+        return view('admin.power-stats.index',compact('month','start','end','scope','unit','summary','byMeter','transactions','diesel','misc','dieselRows','miscRows','sync','meters','allCount','electricityBill','billRows','repairMaintenance','generatorMaintenance','otherMisc','totalPowerExpenditure','powerBalance'));
     }
 
     public function importCsv(Request $request, PowerImporter $importer)
@@ -51,6 +58,17 @@ class PowerStatsController extends Controller
             $run=DB::table('power_sync_runs')->orderByDesc('id')->first();
             return back()->with('success','Refresh completed: '.($run->message ?? 'transactions synchronized.'));
         } catch (\Throwable $e) { return back()->withErrors(['sync'=>$e->getMessage()]); }
+    }
+
+    public function utilityBill(Request $request)
+    {
+        $data = $request->validate([
+            'bill_date' => 'required|date',
+            'amount' => 'required|numeric|min:0',
+            'description' => 'nullable|string|max:255',
+        ]);
+        DB::table('power_utility_bills')->insert($data + ['created_at'=>now(),'updated_at'=>now()]);
+        return back()->with('success','Electricity bill saved.');
     }
 
     public function diesel(Request $request)
@@ -85,12 +103,13 @@ class PowerStatsController extends Controller
             'items'=>'required|array|min:1|max:100',
             'items.*.description'=>'required|string|max:255',
             'items.*.amount'=>'required|numeric|min:0.01',
+            'items.*.category'=>'nullable|in:generator_maintenance,repair_maintenance,other',
         ]);
         DB::transaction(function () use ($data) {
             foreach ($data['items'] as $item) {
                 DB::table('power_miscellaneous_expenses')->insert([
                     'expense_date'=>$data['expense_date'], 'description'=>$item['description'],
-                    'amount'=>$item['amount'],'created_at'=>now(),'updated_at'=>now(),
+                    'amount'=>$item['amount'],'category'=>$item['category'] ?? 'other','created_at'=>now(),'updated_at'=>now(),
                 ]);
             }
         });
@@ -116,15 +135,26 @@ class PowerStatsController extends Controller
                 foreach ($rows as $r) fputcsv($out,[$r->account,$r->meter_number,UtilityStats::display($r->external_label ?: $r->account),$r->amount,$r->cost,$r->token_date,$r->tariff,$r->kwh,$r->payment_ref,$r->token,$r->token_reference,$r->raw_fields]);
             });
             if ($scope === 'owner') {
+                $bill = DB::table('power_utility_bills')->whereBetween('bill_date',[$start,$end])->sum('amount');
+                $dieselTotal = DB::table('power_diesel_purchases')->whereBetween('purchase_date',[$start,$end])->sum('total_cost');
+                $miscTotal = DB::table('power_miscellaneous_expenses')->whereBetween('expense_date',[$start,$end])->sum('amount');
+                $vended = UtilityStats::transactions($start,$end,$scope,$unit)->sum('amount');
+                fputcsv($out,[]);fputcsv($out,['OWNER SUMMARY','Amount (NGN)']);
+                foreach ([['Electricity vended',$vended],['Electricity bill',$bill],['Diesel supplied',$dieselTotal],['Maintenance and miscellaneous',$miscTotal],['Total power expenditure',$bill+$dieselTotal+$miscTotal],['Balance',$vended-$bill-$dieselTotal-$miscTotal]] as $line) fputcsv($out,$line);
+                fputcsv($out,[]);fputcsv($out,['ELECTRICITY BILLS']);
+                fputcsv($out,['Date','Amount (NGN)','Description']);
+                DB::table('power_utility_bills')->whereBetween('bill_date',[$start,$end])->orderBy('bill_date')->chunk(300,function ($rows) use ($out) {
+                    foreach ($rows as $r) fputcsv($out,[$r->bill_date,$r->amount,$r->description]);
+                });
                 fputcsv($out,[]);fputcsv($out,['DIESEL PURCHASES']);
                 fputcsv($out,['Date','Litres','Total cost (NGN)','Supplier','Notes','Receipt filename']);
                 DB::table('power_diesel_purchases')->whereBetween('purchase_date',[$start,$end])->orderBy('purchase_date')->chunk(300,function ($rows) use ($out) {
                     foreach ($rows as $r) fputcsv($out,[$r->purchase_date,$r->litres,$r->total_cost,$r->supplier,$r->notes,$r->receipt_name]);
                 });
                 fputcsv($out,[]);fputcsv($out,['MISCELLANEOUS EXPENSES']);
-                fputcsv($out,['Date','Description','Amount (NGN)']);
+                fputcsv($out,['Date','Description','Amount (NGN)','Category']);
                 DB::table('power_miscellaneous_expenses')->whereBetween('expense_date',[$start,$end])->orderBy('expense_date')->chunk(300,function ($rows) use ($out) {
-                    foreach ($rows as $r) fputcsv($out,[$r->expense_date,$r->description,$r->amount]);
+                    foreach ($rows as $r) fputcsv($out,[$r->expense_date,$r->description,$r->amount,$r->category]);
                 });
             }
             fclose($out);
@@ -138,6 +168,7 @@ class PowerStatsController extends Controller
         $rows=UtilityStats::transactions($start,$end,$scope,$unit)->orderBy('external_label')->orderBy('token_date')->get();
         $dieselRows=$scope==='owner'?DB::table('power_diesel_purchases')->whereBetween('purchase_date',[$start,$end])->orderBy('purchase_date')->get():collect();
         $miscRows=$scope==='owner'?DB::table('power_miscellaneous_expenses')->whereBetween('expense_date',[$start,$end])->orderBy('expense_date')->get():collect();
-        return app('dompdf.wrapper')->loadView('admin.power-stats.pdf',compact('start','end','scope','unit','rows','dieselRows','miscRows'))->setPaper('a4','landscape')->download('utility-stats-'.$scope.'-'.$start.'-'.$end.'.pdf');
+        $billRows=$scope==='owner'?DB::table('power_utility_bills')->whereBetween('bill_date',[$start,$end])->orderBy('bill_date')->get():collect();
+        return app('dompdf.wrapper')->loadView('admin.power-stats.pdf',compact('start','end','scope','unit','rows','dieselRows','miscRows','billRows'))->setPaper('a4','landscape')->download('utility-stats-'.$scope.'-'.$start.'-'.$end.'.pdf');
     }
 }

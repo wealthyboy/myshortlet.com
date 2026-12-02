@@ -54,6 +54,7 @@ Route::group(['middleware' => 'admin', 'prefix' => 'admin'], function () {
     // UTILITY-STATS-UPGRADE-20261202 — new URL; old power-stats routes retained.
     Route::get('utility-stats', 'Admin\PowerStats\PowerStatsController@index')->name('admin.utility-stats.index');
     Route::post('utility-stats/refresh', 'Admin\PowerStats\PowerStatsController@sync')->middleware('throttle:2,10')->name('admin.utility-stats.refresh');
+    Route::post('utility-stats/electricity-bill', 'Admin\PowerStats\PowerStatsController@utilityBill')->name('admin.utility-stats.electricity-bill');
     Route::post('utility-stats/diesel', 'Admin\PowerStats\PowerStatsController@diesel')->name('admin.utility-stats.diesel');
     Route::get('utility-stats/diesel/{id}/receipt', 'Admin\PowerStats\PowerStatsController@receipt')->where('id','[0-9]+')->name('admin.utility-stats.receipt');
     Route::post('utility-stats/miscellaneous', 'Admin\PowerStats\PowerStatsController@miscellaneous')->name('admin.utility-stats.miscellaneous');
