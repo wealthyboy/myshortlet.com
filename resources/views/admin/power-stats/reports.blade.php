@@ -31,19 +31,21 @@
  <div class="ur-panel">
   <h4 style="font-weight:700;margin-top:0">Generated Reports</h4>
   <div class="ur-scroll"><table class="table table-striped">
-   <thead><tr><th>Report</th><th>Reporting period</th><th>Transactions</th><th>Electricity vended</th><th>Generated</th><th>Actions</th></tr></thead>
+   <thead><tr><th>Report</th><th>Reporting period</th><th>Transactions</th><th>Electricity vended</th><th>Diesel (₦)</th><th>Miscellaneous (₦)</th><th>Generated</th><th>Actions</th></tr></thead>
    <tbody>
     @forelse($reports as $report)
      <tr><td><strong>{{$report->title}}</strong><div class="ur-muted">{{str_replace('_',' ',ucwords($report->scope,'_'))}}</div></td>
      <td>{{$report->start_date}} — {{$report->end_date}}</td><td>{{number_format($report->transaction_count)}}</td>
      <td>₦{{number_format($report->electricity_vended,2)}}</td>
+     <td>₦{{number_format($report->scope === 'owner' ? ($report->diesel_total ?? 0) : 0, 2)}}</td>
+     <td>₦{{number_format($report->scope === 'owner' ? ($report->misc_total ?? 0) : 0, 2)}}</td>
      <td>{{$report->created_at}}</td>
      <td><div class="ur-actions">
       <a class="btn btn-sm btn-info" href="{{route('admin.utility-stats.reports.download',$report->id)}}">Download PDF</a>
       <form method="POST" action="{{route('admin.utility-stats.reports.delete',$report->id)}}" onsubmit="return confirm('Delete this saved PDF? Original electricity and expense records will remain.');">@csrf @method('DELETE')<button type="submit" class="btn btn-sm btn-danger">Delete</button></form>
      </div></td></tr>
     @empty
-     <tr><td colspan="6" class="text-center ur-muted" style="padding:30px">No reports found. Select <strong>Create Report</strong> to generate and save your first PDF.</td></tr>
+     <tr><td colspan="8" class="text-center ur-muted" style="padding:30px">No reports found. Select <strong>Create Report</strong> to generate and save your first PDF.</td></tr>
     @endforelse
    </tbody>
   </table></div>
