@@ -119,7 +119,10 @@ class ServiceChargeReportingTest extends TestCase
         ]]], $history)->import();
         $range = ['start_date' => '2026-03-01', 'end_date' => '2026-03-31'];
         $_SERVER['REQUEST_URI'] = '/admin/service-charge/create';
-        $this->get(route('admin.service-charge.create', $range))->assertOk()->assertSee('Monthly Power Fixed Charge')->assertSee('Mars')->assertSee('Le-Maison');
+        $this->get(route('admin.service-charge.create', $range))->assertOk()->assertSee('Monthly Power Fixed Charge')->assertSee('Mars')->assertSee('Le-Maison')
+            ->assertSee('Open Miscellaneous Expenses')->assertDontSee('data-apartment-expense-form', false);
+        $this->get(route('admin.service-charge.create', $range + ['scope' => 'apartment', 'unit' => 'AFLOOR1']))
+            ->assertOk()->assertSee('data-apartment-expense-form', false)->assertSee('Save Expenses')->assertDontSee('Open Miscellaneous Expenses');
         $this->post(route('admin.service-charge.reports.store'), $range + ['scope' => 'apartment', 'unit' => 'AFLOOR1'])->assertRedirect(route('admin.service-charge.index'));
         $this->post(route('admin.service-charge.reports.store'), $range + ['scope' => 'all_apartments'])->assertRedirect(route('admin.service-charge.index'));
         $reports = DB::table('service_charge_saved_reports')->orderBy('id')->get();

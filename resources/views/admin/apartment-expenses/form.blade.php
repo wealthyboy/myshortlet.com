@@ -1,4 +1,4 @@
-<section class="card" data-apartment-expenses>
+<section class="card" id="apartment-expenses" data-apartment-expenses>
     <div class="card-body">
         <h4>Miscellaneous expenses — {{ \App\Support\UtilityStats::display($unit) }}</h4>
         <p class="us-muted">Add expenses dated within {{ $start }} to {{ $end }}. They appear separately from Service Charge in the apartment report.</p>

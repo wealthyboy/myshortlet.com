@@ -17,6 +17,31 @@
 <form id="sc-generate" method="POST" action="{{route('admin.service-charge.reports.store')}}">@csrf
 <input type="hidden" name="start_date" value="{{$start}}"><input type="hidden" name="end_date" value="{{$end}}"><input type="hidden" name="scope" value="{{$scope}}"><input type="hidden" name="unit" value="{{$unit}}">
 </form></div></div>
+@if($scope === 'apartment')
+    @include('admin.apartment-expenses.form')
+@else
+    <section class="card" id="apartment-expenses">
+        <div class="card-body">
+            <h4>Miscellaneous expenses</h4>
+            <p class="us-muted">Choose an apartment to add or view its expenses for {{ $start }} to {{ $end }}.</p>
+            <form method="GET" action="{{ route('admin.service-charge.create') }}#apartment-expenses" class="us-flex">
+                <input type="hidden" name="start_date" value="{{ $start }}">
+                <input type="hidden" name="end_date" value="{{ $end }}">
+                <input type="hidden" name="scope" value="apartment">
+                <div class="us-field">
+                    <label for="sc-expense-unit">Apartment</label>
+                    <select id="sc-expense-unit" class="form-control" name="unit" required>
+                        <option value="">Select apartment</option>
+                        @foreach(\App\Support\UtilityStats::UNITS as $key => $label)
+                            <option value="{{ $key }}">{{ \App\Support\UtilityStats::display($key) }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <button class="btn btn-primary" type="submit">Open Miscellaneous Expenses</button>
+            </form>
+        </div>
+    </section>
+@endif
 <div class="us-stats" style="margin-bottom:20px"><div class="us-stat">Transactions<strong>{{number_format($summary['count'])}}</strong></div><div class="us-stat">Total Billed<strong>₦{{number_format($summary['billed'],2)}}</strong></div><div class="us-stat">Payments Received<strong>₦{{number_format($summary['paid'],2)}}</strong></div><div class="us-stat">Net Movement<strong class="{{$summary['net'] > 0 ? 'text-success' : ($summary['net'] < 0 ? 'text-danger' : '')}}">₦{{number_format($summary['net'],2)}}</strong></div></div>
 <p class="us-muted">Net movement is payments received minus amounts billed during this period, not the outstanding balance. Apply filters before generating the PDF.</p>
 @if($scope === 'all_apartments')
@@ -24,9 +49,6 @@
 <tbody>@forelse($breakdown as $row)
 <tr><td>{{\App\Support\UtilityStats::display($row->apartment_key)}}</td><td>{{$row->transaction_count}}</td><td>₦{{number_format($row->billed,2)}}</td><td>₦{{number_format($row->paid,2)}}</td><td>₦{{number_format($row->paid - $row->billed,2)}}</td></tr>
 @empty<tr><td colspan="5">No transactions for the selected period.</td></tr>@endforelse</tbody></table></div></div></div>
-@endif
-@if($scope === 'apartment')
-    @include('admin.apartment-expenses.form')
 @endif
 <div class="card"><div class="card-body"><h4>Detailed transactions</h4><div class="us-table">@include('admin.service-charge.transaction-table')</div>{{$rows->links()}}</div></div>
 </div>
