@@ -90,9 +90,7 @@ $otherTotal = $miscRows->filter(fn($m) => !in_array(($m->category ?? 'other'), [
 @if($scope === 'owner')
 <h2>Electricity bills</h2><table><thead><tr><th>Date</th><th>Description</th><th>Amount (₦)</th></tr></thead><tbody>
 @forelse($billRows as $b)<tr><td>{{$b->bill_date}}</td><td>{{$b->description}}</td><td>₦{{number_format($b->amount,2)}}</td></tr>@empty<tr><td colspan="2">No electricity bills</td><td>₦0.00</td></tr>@endforelse
-</tbody></table><h2>Diesel purchases</h2><table><thead><tr><th>Date</th><th>Litres</th><th>Cost (₦)</th><th>Supplier</th><th>Notes</th><th>Receipt</th></tr></thead><tbody>
-@forelse($dieselRows as $d)<tr><td>{{ $d->purchase_date }}</td><td>{{ $d->litres }}</td><td>₦{{ number_format($d->total_cost,2) }}</td><td>{{ $d->supplier }}</td><td>{{ $d->notes }}</td><td>{{ $d->receipt_name }}</td></tr>@empty<tr><td colspan="2">No diesel purchases for this period</td><td>₦0.00</td><td colspan="3">—</td></tr>@endforelse
-</tbody></table><p>Diesel total: ₦{{ number_format($dieselRows->sum('total_cost'),2) }}</p>
+</tbody></table>
 <h2>Total power expenditure (electricity bill + diesel + miscellaneous): ₦{{ number_format($billRows->sum('amount')+$dieselRows->sum('total_cost')+$miscRows->sum('amount'),2) }}</h2>
 @endif
 </body></html>

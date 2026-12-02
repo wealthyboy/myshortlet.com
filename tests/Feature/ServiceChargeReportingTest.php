@@ -158,12 +158,22 @@ class ServiceChargeReportingTest extends TestCase
         $this->get(route('admin.utility-stats.reports.download', $existing->id))->assertOk();
         $this->assertSame('%PDF-existing-contents', Storage::disk('local')->get('fixture.pdf'));
 
-        $pdf = app('dompdf.wrapper')->loadView('admin.power-stats.pdf', [
+        $pdfData = [
             'start' => '2026-03-01', 'end' => '2026-03-31', 'scope' => 'owner', 'unit' => null,
             'rows' => collect([(object) ['amount' => 400, 'cost' => 375, 'kwh' => 26, 'external_label' => 'AFLOOR1', 'account' => 'AFLOOR1',
                 'meter_number' => '001', 'token_date' => '2026-03-06', 'tariff' => 'Residential', 'payment_ref' => 'Sample', 'token' => '1234']]),
-            'dieselRows' => collect(), 'miscRows' => collect(), 'billRows' => collect(),
-        ])->setPaper('a4', 'landscape')->output();
+            'dieselRows' => collect([(object) [
+                'purchase_date' => '2026-03-06', 'litres' => 34, 'total_cost' => 560, 'supplier' => 'Sample supplier',
+                'notes' => 'Sample diesel delivery', 'receipt_name' => 'private-receipt-fixture.jpeg',
+            ]]),
+            'miscRows' => collect(), 'billRows' => collect(),
+        ];
+        $html = view('admin.power-stats.pdf', $pdfData)->render();
+        $this->assertStringNotContainsString('<h2>Diesel purchases</h2>', $html);
+        $this->assertStringNotContainsString('Sample diesel delivery', $html);
+        $this->assertStringContainsString('<th>Diesel supply</th><td>₦560.00</td>', $html);
+        $this->assertStringContainsString('Total power expenditure (electricity bill + diesel + miscellaneous): ₦560.00', $html);
+        $pdf = app('dompdf.wrapper')->loadView('admin.power-stats.pdf', $pdfData)->setPaper('a4', 'landscape')->output();
         $this->assertStringStartsWith('%PDF', $pdf);
         if ($directory = getenv('AVM_TEST_PDF_DIR')) file_put_contents($directory.'/electricity.pdf', $pdf);
     }
