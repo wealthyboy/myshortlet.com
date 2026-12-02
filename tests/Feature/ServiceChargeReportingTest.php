@@ -10,6 +10,7 @@ use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\HandlerStack;
 use GuzzleHttp\Middleware;
 use GuzzleHttp\Psr7\Response;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Mockery;
@@ -161,6 +162,70 @@ class ServiceChargeReportingTest extends TestCase
         ])->setPaper('a4', 'landscape')->output();
         $this->assertStringStartsWith('%PDF', $pdf);
         if ($directory = getenv('AVM_TEST_PDF_DIR')) file_put_contents($directory.'/electricity.pdf', $pdf);
+    }
+
+    public function test_diesel_ajax_upload_updates_period_totals_and_keeps_receipt_private(): void
+    {
+        $this->prepareElectricityReport();
+        $url = route('admin.utility-stats.diesel');
+        $period = ['report_start_date' => '2026-03-01', 'report_end_date' => '2026-03-31'];
+        $purchase = ['purchase_date' => '2026-03-06', 'total_cost' => 150, 'supplier' => 'Fixture'];
+        $this->get(route('admin.utility-stats.create', ['start_date' => '2026-03-01', 'end_date' => '2026-03-31']))
+            ->assertOk()->assertSee('data-us-diesel-form', false)->assertSee('avm-diesel.js', false);
+        $this->postJson($url, $period + ['purchase_date' => '2026-03-06'])->assertUnprocessable()->assertJsonValidationErrors('total_cost');
+        $this->postJson($url, $purchase + ['report_start_date' => '2026-03-01'])->assertUnprocessable()->assertJsonValidationErrors('report_end_date');
+        $saved = $this->post($url, $period + $purchase + [
+            'receipt' => UploadedFile::fake()->createWithContent('receipt.png', base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jGZkAAAAASUVORK5CYII=')),
+        ], ['Accept' => 'application/json'])->assertCreated()->assertJsonPath('in_period', true)
+            ->assertJsonPath('totals.diesel', 150)->assertJsonPath('totals.expenditure', 150)
+            ->assertJsonPath('totals.balance', -150);
+        $row = DB::table('power_diesel_purchases')->find($saved->json('purchase.id'));
+        Storage::disk('local')->assertExists($row->receipt_path);
+        $this->get($saved->json('purchase.receipt_url'))->assertOk()->assertDownload('receipt.png');
+        $this->postJson($url, $period + ['purchase_date' => '2026-04-01', 'total_cost' => 50])
+            ->assertCreated()->assertJsonPath('in_period', false)->assertJsonPath('totals.diesel', 150);
+        $this->post($url, $purchase)->assertRedirect()->assertSessionHas('success', 'Diesel purchase saved.');
+        $this->assertDatabaseCount('power_diesel_purchases', 3);
+        auth()->logout();
+        $this->getJson($saved->json('purchase.receipt_url'))->assertNotFound();
+    }
+
+    public function test_apartment_electricity_pdfs_include_period_service_charge(): void
+    {
+        $this->prepareElectricityReport();
+        $history = [];
+        $this->importer([['total' => 1, 'records' => 5, 'rows' => [
+            $this->row(1, ['debit' => '1250.00']),
+            $this->row(2, ['credit' => '1000.50', 'tstamp' => '2026-03-31 23:59:59']),
+            $this->row(3, ['debit' => '9000.00', 'tstamp' => '2026-04-01 00:00:00']),
+            $this->row(4, ['acctid' => 'C2FLOOOR1', 'credit' => '500.00']),
+            $this->row(5, ['debit' => '8000.00', 'tstamp' => '2026-02-28 23:59:59']),
+        ]]], $history)->import();
+        $range = ['start_date' => '2026-03-01', 'end_date' => '2026-03-31', 'scope' => 'apartment'];
+        $this->post(route('admin.utility-stats.reports.store'), $range + ['unit' => 'AFLOOR1'])
+            ->assertRedirect(route('admin.utility-stats.index'));
+        $report = DB::table('power_saved_reports')->first();
+        $owed = Storage::disk('local')->get($report->file_path);
+        $credit = $this->get(route('admin.utility-stats.pdf', $range + ['unit' => 'C2FLOOOR1']))->assertOk()->getContent();
+        $empty = $this->get(route('admin.utility-stats.pdf', $range + ['unit' => 'AFLOOR3']))->assertOk()->getContent();
+        foreach (compact('owed', 'credit', 'empty') as $name => $pdf) {
+            $this->assertStringStartsWith('%PDF', $pdf);
+            if ($directory = getenv('AVM_TEST_PDF_DIR')) file_put_contents($directory.'/electricity-'.$name.'.pdf', $pdf);
+        }
+    }
+
+    private function prepareElectricityReport(): void
+    {
+        require_once database_path('migrations/2026_12_02_000001_create_power_stats_tables.php');
+        require_once database_path('migrations/2026_12_02_120000_extend_utility_stats_tables.php');
+        (new \CreatePowerStatsTables)->up();
+        (new \ExtendUtilityStatsTables)->up();
+        (require database_path('migrations/2026_12_02_170000_add_utility_owner_summary_fields.php'))->up();
+        $user = new User(['name' => 'Reporting admin', 'email' => 'reporting@example.test']);
+        $user->id = 1;
+        $user->setRelation('users_permission', new \App\Models\UserPermission);
+        $this->actingAs($user);
+        $_SERVER['REQUEST_URI'] = '/admin/utility-stats/create';
     }
 
     private function importer(array $pages, array &$history): ServiceChargeImporter

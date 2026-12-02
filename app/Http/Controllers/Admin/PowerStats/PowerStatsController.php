@@ -4,8 +4,10 @@ namespace App\Http\Controllers\Admin\PowerStats;
 use App\Http\Controllers\Controller;
 use App\Services\PowerStats\PowerImporter;
 use App\Support\UtilityStats;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
@@ -54,7 +56,8 @@ class PowerStatsController extends Controller
         $miscRows = $scope === 'owner' ? DB::table('power_miscellaneous_expenses')->whereBetween('expense_date',[$start,$end])->orderBy('expense_date')->get() : collect();
         $billRows = $scope === 'owner' ? DB::table('power_utility_bills')->whereBetween('bill_date',[$start,$end])->orderBy('bill_date')->get() : collect();
 
-        $pdf = app('dompdf.wrapper')->loadView('admin.power-stats.pdf', compact('start','end','scope','unit','rows','dieselRows','miscRows','billRows'))->setPaper('a4','landscape')->output();
+        $serviceCharge = $this->apartmentServiceCharge($scope, $unit, $start, $end);
+        $pdf = app('dompdf.wrapper')->loadView('admin.power-stats.pdf', compact('start','end','scope','unit','rows','dieselRows','miscRows','billRows','serviceCharge'))->setPaper('a4','landscape')->output();
         $path = 'utility-stats/generated/'.Str::uuid().'.pdf';
         Storage::disk('local')->put($path, $pdf);
         $title = $scope === 'owner' ? "Owner's Report" : ($scope === 'all_apartments' ? 'All Apartments' : UtilityStats::display($unit));
@@ -168,13 +171,48 @@ class PowerStatsController extends Controller
             'notes'=>'nullable|string|max:2000',
             'receipt'=>'nullable|file|mimes:pdf,jpg,jpeg,png|max:10240',
         ]);
+        $period = $request->expectsJson() ? $request->validate([
+            'report_start_date' => 'required_with:report_end_date|date_format:Y-m-d',
+            'report_end_date' => 'required_with:report_start_date|date_format:Y-m-d|after_or_equal:report_start_date',
+        ]) : [];
         unset($data['receipt']);
+        $data['purchase_date'] = Carbon::parse($data['purchase_date'])->toDateString();
         if ($request->hasFile('receipt')) {
             $file=$request->file('receipt');
             $data['receipt_path']=$file->store('utility-stats/diesel-receipts','local');
+            abort_unless($data['receipt_path'], 500, 'Unable to save receipt.');
             $data['receipt_name']=$file->getClientOriginalName();
         }
-        DB::table('power_diesel_purchases')->insert($data+['created_at'=>now(),'updated_at'=>now()]);
+        try {
+            [$id, $totals] = DB::transaction(function () use ($data, $period) {
+                $id = DB::table('power_diesel_purchases')->insertGetId($data+['created_at'=>now(),'updated_at'=>now()]);
+                if (!$period) return [$id, null];
+                $start = $period['report_start_date'];
+                $end = $period['report_end_date'];
+                $diesel = DB::table('power_diesel_purchases')->whereBetween('purchase_date', [$start, $end])->sum('total_cost');
+                $expenditure = $diesel
+                    + DB::table('power_utility_bills')->whereBetween('bill_date', [$start, $end])->sum('amount')
+                    + DB::table('power_miscellaneous_expenses')->whereBetween('expense_date', [$start, $end])->sum('amount');
+                $balance = UtilityStats::transactions($start, $end)->sum('amount') - $expenditure;
+                return [$id, compact('diesel', 'expenditure', 'balance')];
+            });
+        } catch (\Throwable $error) {
+            if (isset($data['receipt_path'])) Storage::disk('local')->delete($data['receipt_path']);
+            throw $error;
+        }
+        if ($request->expectsJson()) {
+            $inPeriod = !$period || ($data['purchase_date'] >= $period['report_start_date'] && $data['purchase_date'] <= $period['report_end_date']);
+            return response()->json([
+                'message' => $inPeriod ? 'Diesel purchase saved.' : 'Diesel purchase saved outside the selected report period.',
+                'in_period' => $inPeriod,
+                'purchase' => [
+                    'id' => $id, 'purchase_date' => $data['purchase_date'], 'litres' => $data['litres'] ?? null,
+                    'total_cost' => $data['total_cost'], 'supplier' => $data['supplier'] ?? null,
+                    'receipt_url' => isset($data['receipt_path']) ? route('admin.utility-stats.receipt', $id) : null,
+                ],
+                'totals' => $totals,
+            ], 201);
+        }
         return back()->with('success','Diesel purchase saved.');
     }
 
@@ -250,6 +288,20 @@ class PowerStatsController extends Controller
         },$filename,['Content-Type'=>'text/csv']);
     }
 
+    private function apartmentServiceCharge($scope, $unit, $start, $end)
+    {
+        if ($scope !== 'apartment' || !Schema::hasTable('service_charge_transactions')) return null;
+
+        $totals = DB::table('service_charge_transactions')
+            ->where('apartment_key', UtilityStats::normalized($unit))
+            ->where('tstamp', '>=', $start.' 00:00:00')
+            ->where('tstamp', '<', Carbon::parse($end)->addDay()->toDateString().' 00:00:00')
+            ->selectRaw('COUNT(*) as transaction_count, COALESCE(SUM(debit), 0) as billed, COALESCE(SUM(credit), 0) as paid')
+            ->first();
+        $totals->net = round($totals->billed - $totals->paid, 2);
+        return $totals;
+    }
+
     public function pdf(Request $request)
     {
         list($month,$start,$end)=UtilityStats::range($request);
@@ -258,6 +310,7 @@ class PowerStatsController extends Controller
         $dieselRows=$scope==='owner'?DB::table('power_diesel_purchases')->whereBetween('purchase_date',[$start,$end])->orderBy('purchase_date')->get():collect();
         $miscRows=$scope==='owner'?DB::table('power_miscellaneous_expenses')->whereBetween('expense_date',[$start,$end])->orderBy('expense_date')->get():collect();
         $billRows=$scope==='owner'?DB::table('power_utility_bills')->whereBetween('bill_date',[$start,$end])->orderBy('bill_date')->get():collect();
-        return app('dompdf.wrapper')->loadView('admin.power-stats.pdf',compact('start','end','scope','unit','rows','dieselRows','miscRows','billRows'))->setPaper('a4','landscape')->download('utility-stats-'.$scope.'-'.$start.'-'.$end.'.pdf');
+        $serviceCharge = $this->apartmentServiceCharge($scope, $unit, $start, $end);
+        return app('dompdf.wrapper')->loadView('admin.power-stats.pdf',compact('start','end','scope','unit','rows','dieselRows','miscRows','billRows','serviceCharge'))->setPaper('a4','landscape')->download('utility-stats-'.$scope.'-'.$start.'-'.$end.'.pdf');
     }
 }
