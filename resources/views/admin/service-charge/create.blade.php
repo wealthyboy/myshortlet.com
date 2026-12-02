@@ -25,6 +25,9 @@
 <tr><td>{{\App\Support\UtilityStats::display($row->apartment_key)}}</td><td>{{$row->transaction_count}}</td><td>₦{{number_format($row->billed,2)}}</td><td>₦{{number_format($row->paid,2)}}</td><td>₦{{number_format($row->paid - $row->billed,2)}}</td></tr>
 @empty<tr><td colspan="5">No transactions for the selected period.</td></tr>@endforelse</tbody></table></div></div></div>
 @endif
+@if($scope === 'apartment')
+    @include('admin.apartment-expenses.form')
+@endif
 <div class="card"><div class="card-body"><h4>Detailed transactions</h4><div class="us-table">@include('admin.service-charge.transaction-table')</div>{{$rows->links()}}</div></div>
 </div>
 @endsection

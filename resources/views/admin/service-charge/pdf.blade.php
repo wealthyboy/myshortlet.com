@@ -20,4 +20,7 @@ body{font-family:DejaVu Sans,sans-serif;font-size:9px;color:#1c2934} .summary-ca
 @endif
 <h2>Detailed transactions</h2>
 @include('admin.service-charge.transaction-table')
+@if($scope === 'apartment')
+    @include('admin.apartment-expenses.pdf')
+@endif
 </body></html>

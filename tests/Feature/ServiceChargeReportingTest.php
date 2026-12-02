@@ -33,6 +33,7 @@ class ServiceChargeReportingTest extends TestCase
         require_once database_path('migrations/2026_12_02_200000_create_power_saved_reports_table.php');
         (new \CreateServiceChargeTables)->up();
         (new \CreatePowerSavedReportsTable)->up();
+        (require database_path('migrations/2026_12_02_230000_create_apartment_miscellaneous_expenses_table.php'))->up();
         $this->app->instance(\App\Http\ViewComposer\NavComposer::class, new class {
             public function compose($view) {}
         });
@@ -211,6 +212,44 @@ class ServiceChargeReportingTest extends TestCase
         foreach (compact('owed', 'credit', 'empty') as $name => $pdf) {
             $this->assertStringStartsWith('%PDF', $pdf);
             if ($directory = getenv('AVM_TEST_PDF_DIR')) file_put_contents($directory.'/electricity-'.$name.'.pdf', $pdf);
+        }
+    }
+
+    public function test_apartment_miscellaneous_expenses_are_saved_in_batches_and_scoped_to_the_report(): void
+    {
+        $url = route('admin.apartment-report-expenses.store');
+        $range = ['scope' => 'apartment', 'unit' => 'AFLOOR1', 'start_date' => '2026-03-01', 'end_date' => '2026-03-31'];
+        $expense = ['description' => 'Lift inspection', 'amount' => '12000.50'];
+        $this->postJson($url, $range + ['items' => [$expense]])->assertNotFound();
+        $this->prepareElectricityReport();
+        $this->postJson($url, $range + ['items' => [
+            $expense + ['expense_date' => '2026-03-01'],
+            ['description' => 'Missing date', 'amount' => '25.00'],
+        ]])->assertUnprocessable()->assertJsonValidationErrors('items.1.expense_date');
+        $this->postJson($url, $range + ['items' => [$expense + ['expense_date' => '2026-04-01']]])
+            ->assertUnprocessable()->assertJsonValidationErrors('items.0.expense_date');
+        $this->assertDatabaseCount('apartment_miscellaneous_expenses', 0);
+        DB::table('apartment_miscellaneous_expenses')->insert([
+            $expense + ['apartment_key' => 'AFLOOR3', 'expense_date' => '2026-03-31'],
+            ['description' => 'Prior month', 'amount' => '999.00', 'apartment_key' => 'AFLOOR1', 'expense_date' => '2026-02-28'],
+        ]);
+        $saved = $this->postJson($url, $range + ['items' => [
+            $expense + ['expense_date' => '2026-03-01'],
+            ['description' => 'Plumbing supplies', 'amount' => '4250.00', 'expense_date' => '2026-03-31'],
+        ]])->assertCreated()->assertJsonCount(2, 'rows')->assertJsonPath('total', 16250.5);
+        $saved->assertJsonPath('rows.1.description', 'Plumbing supplies');
+        $this->assertDatabaseCount('power_miscellaneous_expenses', 0);
+
+        $this->get(route('admin.utility-stats.create', $range))->assertOk()
+            ->assertSee('data-apartment-expense-form', false)->assertSee('Lift inspection')->assertDontSee('Prior month');
+        $_SERVER['REQUEST_URI'] = '/admin/service-charge/create';
+        $this->get(route('admin.service-charge.create', $range))->assertOk()
+            ->assertSee('Plumbing supplies')->assertSee('16,250.50')->assertDontSee('Prior month');
+        foreach (['utility-stats' => 'power_saved_reports', 'service-charge' => 'service_charge_saved_reports'] as $module => $table) {
+            $this->post(route('admin.'.$module.'.reports.store'), $range)->assertRedirect(route('admin.'.$module.'.index'));
+            $pdf = Storage::disk('local')->get(DB::table($table)->value('file_path'));
+            $this->assertStringStartsWith('%PDF', $pdf);
+            if ($directory = getenv('AVM_TEST_PDF_DIR')) file_put_contents($directory.'/'.$module.'-expenses.pdf', $pdf);
         }
     }
 

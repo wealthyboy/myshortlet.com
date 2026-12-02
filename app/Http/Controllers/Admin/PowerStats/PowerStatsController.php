@@ -3,6 +3,7 @@ namespace App\Http\Controllers\Admin\PowerStats;
 
 use App\Http\Controllers\Controller;
 use App\Services\PowerStats\PowerImporter;
+use App\Support\ApartmentMiscellaneousExpenses;
 use App\Support\UtilityStats;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -57,7 +58,8 @@ class PowerStatsController extends Controller
         $billRows = $scope === 'owner' ? DB::table('power_utility_bills')->whereBetween('bill_date',[$start,$end])->orderBy('bill_date')->get() : collect();
 
         $serviceCharge = $this->apartmentServiceCharge($scope, $unit, $start, $end);
-        $pdf = app('dompdf.wrapper')->loadView('admin.power-stats.pdf', compact('start','end','scope','unit','rows','dieselRows','miscRows','billRows','serviceCharge'))->setPaper('a4','landscape')->output();
+        $apartmentExpenses = ApartmentMiscellaneousExpenses::forReport($scope, $unit, $start, $end);
+        $pdf = app('dompdf.wrapper')->loadView('admin.power-stats.pdf', compact('start','end','scope','unit','rows','dieselRows','miscRows','billRows','serviceCharge','apartmentExpenses'))->setPaper('a4','landscape')->output();
         $path = 'utility-stats/generated/'.Str::uuid().'.pdf';
         Storage::disk('local')->put($path, $pdf);
         $title = $scope === 'owner' ? "Owner's Report" : ($scope === 'all_apartments' ? 'All Apartments' : UtilityStats::display($unit));
@@ -133,7 +135,8 @@ class PowerStatsController extends Controller
         $sync = DB::table('power_sync_runs')->orderByDesc('id')->first();
         $meters = DB::table('power_meters')->orderBy('external_label')->get();
         $allCount = DB::table('power_transactions')->count();
-        return view('admin.power-stats.index',compact('month','start','end','scope','unit','summary','byMeter','transactions','diesel','misc','dieselRows','miscRows','sync','meters','allCount','electricityBill','billRows','repairMaintenance','generatorMaintenance','otherMisc','totalPowerExpenditure','powerBalance'));
+        $apartmentExpenses = ApartmentMiscellaneousExpenses::forReport($scope, $unit, $start, $end);
+        return view('admin.power-stats.index',compact('month','start','end','scope','unit','summary','byMeter','transactions','diesel','misc','dieselRows','miscRows','sync','meters','allCount','electricityBill','billRows','repairMaintenance','generatorMaintenance','otherMisc','totalPowerExpenditure','powerBalance','apartmentExpenses'));
     }
 
     public function importCsv(Request $request, PowerImporter $importer)
@@ -311,6 +314,7 @@ class PowerStatsController extends Controller
         $miscRows=$scope==='owner'?DB::table('power_miscellaneous_expenses')->whereBetween('expense_date',[$start,$end])->orderBy('expense_date')->get():collect();
         $billRows=$scope==='owner'?DB::table('power_utility_bills')->whereBetween('bill_date',[$start,$end])->orderBy('bill_date')->get():collect();
         $serviceCharge = $this->apartmentServiceCharge($scope, $unit, $start, $end);
-        return app('dompdf.wrapper')->loadView('admin.power-stats.pdf',compact('start','end','scope','unit','rows','dieselRows','miscRows','billRows','serviceCharge'))->setPaper('a4','landscape')->download('utility-stats-'.$scope.'-'.$start.'-'.$end.'.pdf');
+        $apartmentExpenses = ApartmentMiscellaneousExpenses::forReport($scope, $unit, $start, $end);
+        return app('dompdf.wrapper')->loadView('admin.power-stats.pdf',compact('start','end','scope','unit','rows','dieselRows','miscRows','billRows','serviceCharge','apartmentExpenses'))->setPaper('a4','landscape')->download('utility-stats-'.$scope.'-'.$start.'-'.$end.'.pdf');
     }
 }

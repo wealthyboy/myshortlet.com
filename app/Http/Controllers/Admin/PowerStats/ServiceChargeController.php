@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Admin\PowerStats;
 use App\Http\Controllers\Controller;
 use App\Models\ServiceChargeTransaction;
 use App\Services\PowerStats\ServiceChargeImporter;
+use App\Support\ApartmentMiscellaneousExpenses;
 use App\Support\UtilityStats;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -43,6 +44,7 @@ class ServiceChargeController extends Controller
         $summary = $this->totals($breakdown->sum('billed'), $breakdown->sum('paid'), $breakdown->sum('transaction_count'));
         $rows = $query->orderByDesc('tstamp')->orderByDesc('id')->paginate(30)->appends($request->query());
         unset($data['query']);
+        $data['apartmentExpenses'] = ApartmentMiscellaneousExpenses::forReport($data['scope'], $data['unit'], $data['start'], $data['end']);
         return view('admin.service-charge.create', $data + compact('rows', 'breakdown', 'summary') + $this->syncStatus());
     }
 
@@ -55,6 +57,7 @@ class ServiceChargeController extends Controller
         $summary = $this->totals($rows->sum('debit'), $rows->sum('credit'), $rows->count());
         $groups = $rows->groupBy('apartment_key');
         $title = $data['scope'] === 'apartment' ? UtilityStats::display($data['unit']) : 'All Apartments';
+        $data['apartmentExpenses'] = ApartmentMiscellaneousExpenses::forReport($data['scope'], $data['unit'], $data['start'], $data['end']);
         $pdf = app('dompdf.wrapper')->loadView('admin.service-charge.pdf', $data + compact('rows', 'summary', 'groups', 'title'))->setPaper('a4', 'landscape')->output();
         $path = 'service-charge/generated/'.Str::uuid().'.pdf';
         abort_unless(Storage::disk('local')->put($path, $pdf), 500, 'Unable to save report PDF.');

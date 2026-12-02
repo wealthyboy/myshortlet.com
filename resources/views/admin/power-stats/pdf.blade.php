@@ -48,7 +48,7 @@ $otherTotal = $miscRows->filter(fn($m) => !in_array(($m->category ?? 'other'), [
 <tr><th>Total electricity purchased</th><td>{{ number_format($kwhTotal,2) }} kWh</td></tr>
 <tr><th>Transactions</th><td>{{ $rows->count() }}</td></tr>
 </tbody></table>
-<p>Apartment reports exclude electricity bills, diesel and miscellaneous expenses.</p>
+<p>Apartment reports exclude electricity bills, diesel and other owner expenses.</p>
 @endif
 @if($scope === 'apartment')
 <div style="page-break-inside: avoid;">
@@ -66,6 +66,7 @@ $otherTotal = $miscRows->filter(fn($m) => !in_array(($m->category ?? 'other'), [
 <p>Calculated from synced transactions for the report dates only. Prior balances are not included.</p>
 @endif
 </div>
+@include('admin.apartment-expenses.pdf')
 @endif
 @if($scope === 'owner')
 <h2>Miscellaneous expense breakdown</h2>
