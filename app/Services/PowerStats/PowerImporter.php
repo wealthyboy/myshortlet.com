@@ -71,10 +71,10 @@ class PowerImporter
         }
     }
 
-    private function authenticatedClient()
+    public function authenticatedClient(?string $endpoint = null)
     {
         $login = config('power_stats.login_url');
-        $history = config('power_stats.history_url');
+        $history = $endpoint ?? config('power_stats.history_url');
         $username = config('power_stats.username');
         $password = config('power_stats.password');
         if (!$username || !$password) throw new RuntimeException('Set POWER_STATS_USERNAME and POWER_STATS_PASSWORD in .env.');
@@ -87,13 +87,25 @@ class PowerImporter
         if (parse_url($login, PHP_URL_HOST) !== parse_url($history, PHP_URL_HOST)) {
             throw new RuntimeException('Login and vending hosts must match.');
         }
+        $redirects = ['max'=>8];
+        if ($endpoint !== null) {
+            $origin = static function ($url) {
+                $p = parse_url($url);
+                return strtolower(($p['scheme'] ?? '').'://'.($p['host'] ?? '').':'.($p['port'] ?? (($p['scheme'] ?? '') === 'https' ? 443 : 80)));
+            };
+            if ($origin($login) !== $origin($endpoint)) throw new RuntimeException('Vendor login and endpoint must share an origin.');
+            $redirects['on_redirect'] = static function ($request, $response, $uri) use ($origin, $login) {
+                if ($origin((string) $uri) !== $origin($login)) throw new RuntimeException('Unexpected vendor redirect.');
+            };
+        }
         $client = new Client([
-            'cookies'=>new CookieJar(), 'allow_redirects'=>['max'=>8],
+            'cookies'=>new CookieJar(), 'allow_redirects'=>$redirects,
             'timeout'=>45, 'connect_timeout'=>12, 'http_errors'=>true,
             'headers'=>['User-Agent'=>'AVM-PowerStats/1.0','Accept'=>'text/html,application/json']
         ]);
         $html = (string)$client->get($login)->getBody();
         $form = $this->loginForm($html, $login);
+        if ($endpoint !== null && $origin($form['action']) !== $origin($login)) throw new RuntimeException('Unexpected vendor login form origin.');
         $fields = $form['fields'];
         $fields[config('power_stats.username_field') ?: $form['username_field']] = $username;
         $fields[config('power_stats.password_field') ?: $form['password_field']] = $password;

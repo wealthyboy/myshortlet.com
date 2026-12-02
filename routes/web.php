@@ -51,6 +51,12 @@ Route::get('invoices/{invoice}/pay', 'InvoicePaymentController@show')
 
 
 Route::group(['middleware' => 'admin', 'prefix' => 'admin'], function () {
+    Route::get('service-charge', 'Admin\PowerStats\ServiceChargeController@reports')->name('admin.service-charge.index');
+    Route::get('service-charge/create', 'Admin\PowerStats\ServiceChargeController@create')->name('admin.service-charge.create');
+    Route::post('service-charge/reports', 'Admin\PowerStats\ServiceChargeController@save')->name('admin.service-charge.reports.store');
+    Route::get('service-charge/reports/{id}/download', 'Admin\PowerStats\ServiceChargeController@download')->where('id', '[0-9]+')->name('admin.service-charge.reports.download');
+    Route::delete('service-charge/reports/{id}', 'Admin\PowerStats\ServiceChargeController@delete')->where('id', '[0-9]+')->name('admin.service-charge.reports.delete');
+    Route::post('service-charge/refresh', 'Admin\PowerStats\ServiceChargeController@refresh')->middleware('throttle:2,10')->name('admin.service-charge.refresh');
     // UTILITY-STATS-UPGRADE-20261202 — new URL; old power-stats routes retained.
     Route::get('utility-stats', 'Admin\\PowerStats\\PowerStatsController@reports')->name('admin.utility-stats.index');
     Route::get('utility-stats/create', 'Admin\\PowerStats\\PowerStatsController@index')->name('admin.utility-stats.create');

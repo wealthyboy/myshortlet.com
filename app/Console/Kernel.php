@@ -32,6 +32,11 @@ class Kernel extends ConsoleKernel
             $last = \Illuminate\Support\Facades\DB::table('power_sync_runs')->where('status', 'completed')->max('finished_at');
             return !$last || \Carbon\Carbon::parse($last)->lte(now()->subDays(14));
         });
+        $schedule->command('service-charge:sync --scheduled')->dailyAt('03:40')->withoutOverlapping()->when(function () {
+            if (!config('power_stats.service_charge_sync_enabled', false)) return false;
+            $last = \Illuminate\Support\Facades\DB::table('service_charge_sync_runs')->where('status', 'completed')->max('finished_at');
+            return !$last || \Carbon\Carbon::parse($last)->lte(now()->subDays((int) config('power_stats.sync_days', 14)));
+        });
     }
 
     /**

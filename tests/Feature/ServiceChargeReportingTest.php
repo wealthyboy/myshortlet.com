@@ -1,0 +1,182 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\User;
+use App\Services\PowerStats\PowerImporter;
+use App\Services\PowerStats\ServiceChargeImporter;
+use GuzzleHttp\Client;
+use GuzzleHttp\Handler\MockHandler;
+use GuzzleHttp\HandlerStack;
+use GuzzleHttp\Middleware;
+use GuzzleHttp\Psr7\Response;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Mockery;
+use RuntimeException;
+use Tests\TestCase;
+
+class ServiceChargeReportingTest extends TestCase
+{
+    private $originalRequestUri;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+        $this->originalRequestUri = $_SERVER['REQUEST_URI'] ?? null;
+        config(['database.default' => 'service_charge_test', 'database.connections.service_charge_test' => [
+            'driver' => 'sqlite', 'database' => ':memory:', 'prefix' => '',
+        ], 'cache.default' => 'array', 'session.driver' => 'array']);
+        DB::purge('service_charge_test');
+        require_once database_path('migrations/2026_12_02_210000_create_service_charge_tables.php');
+        require_once database_path('migrations/2026_12_02_200000_create_power_saved_reports_table.php');
+        (new \CreateServiceChargeTables)->up();
+        (new \CreatePowerSavedReportsTable)->up();
+        $this->app->instance(\App\Http\ViewComposer\NavComposer::class, new class {
+            public function compose($view) {}
+        });
+        Storage::fake('local');
+    }
+
+    protected function tearDown(): void
+    {
+        if ($this->originalRequestUri === null) {
+            unset($_SERVER['REQUEST_URI']);
+        } else {
+            $_SERVER['REQUEST_URI'] = $this->originalRequestUri;
+        }
+        parent::tearDown();
+    }
+
+    public function test_jqgrid_import_fetches_all_2380_rows_and_repeated_imports_update_without_duplicates(): void
+    {
+        foreach ([0, 5] as $amendedCredit) {
+            $pages = [];
+            for ($page = 1; $page <= 5; $page++) {
+                $rows = [];
+                for ($id = ($page - 1) * 500 + 1; $id <= min($page * 500, 2380); $id++) {
+                    $rows[] = $this->row($id, ['credit' => $id === 1 ? $amendedCredit : 0]);
+                }
+                $pages[] = ['total' => '5', 'page' => (string) $page, 'records' => '2380', 'rows' => $rows];
+            }
+            $history = [];
+            $this->assertSame(2380, $this->importer($pages, $history)->import());
+            $actualPages = [];
+            foreach ($history as $request) {
+                parse_str($request['request']->getUri()->getQuery(), $query);
+                $this->assertSame('acctid asc, transid', $query['sidx']);
+                $actualPages[] = (int) $query['jqgrid_page'];
+            }
+            $this->assertSame([1, 2, 3, 4, 5], $actualPages);
+            $this->assertDatabaseCount('service_charge_transactions', 2380);
+        }
+        $this->assertSame(5.0, (float) DB::table('service_charge_transactions')->where('transid', '1')->value('credit'));
+    }
+
+    public function test_incomplete_import_is_all_or_nothing_and_errors_are_safe(): void
+    {
+        $history = [];
+        $importer = $this->importer([['total' => 2, 'records' => 2, 'page' => 1, 'rows' => [$this->row(1)]], new Response(500, [], 'private cookie fixture')], $history);
+        try {
+            $importer->import();
+            $this->fail('Expected an incomplete import to fail.');
+        } catch (RuntimeException $error) {
+            $this->assertStringContainsString('page 2', $error->getMessage());
+            $this->assertStringNotContainsString('private cookie', $error->getMessage());
+        }
+        $this->assertDatabaseCount('service_charge_transactions', 0);
+        $this->assertDatabaseHas('service_charge_sync_runs', ['status' => 'failed']);
+    }
+
+    public function test_login_failure_does_not_leak_vendor_credentials(): void
+    {
+        $portal = Mockery::mock(PowerImporter::class);
+        $portal->shouldReceive('authenticatedClient')->once()->andThrow(new RuntimeException('sensitive fixture credential'));
+        try {
+            (new ServiceChargeImporter($portal))->import();
+            $this->fail('Expected sign-in to fail.');
+        } catch (RuntimeException $error) {
+            $this->assertStringContainsString('Unable to sign in', $error->getMessage());
+            $this->assertStringNotContainsString('sensitive fixture', DB::table('service_charge_sync_runs')->value('message'));
+        }
+    }
+
+    public function test_reports_use_mapped_units_snapshot_totals_and_do_not_delete_vendor_data(): void
+    {
+        $this->getJson(route('admin.service-charge.index'))->assertNotFound();
+        $user = new User(['name' => 'Reporting admin', 'email' => 'reporting@example.test']);
+        $user->id = 1;
+        $user->setRelation('users_permission', new \App\Models\UserPermission);
+        $this->actingAs($user);
+        $history = [];
+        $this->importer([['total' => 1, 'records' => 4, 'rows' => [
+            $this->row(1, ['debit' => '1,000.00']),
+            $this->row(2, ['description' => 'Monthly Power Fixed Charge', 'debit' => '250.00']),
+            $this->row(3, ['description' => 'Flutterwave payment', 'credit' => '1,000.50']),
+            $this->row(4, ['acctid' => 'C2FLOOOR1', 'description' => 'Quarterly Service Charge', 'debit' => '500.00']),
+        ]]], $history)->import();
+        $range = ['start_date' => '2026-03-01', 'end_date' => '2026-03-31'];
+        $_SERVER['REQUEST_URI'] = '/admin/service-charge/create';
+        $this->get(route('admin.service-charge.create', $range))->assertOk()->assertSee('Monthly Power Fixed Charge')->assertSee('Mars')->assertSee('Le-Maison');
+        $this->post(route('admin.service-charge.reports.store'), $range + ['scope' => 'apartment', 'unit' => 'AFLOOR1'])->assertRedirect(route('admin.service-charge.index'));
+        $this->post(route('admin.service-charge.reports.store'), $range + ['scope' => 'all_apartments'])->assertRedirect(route('admin.service-charge.index'));
+        $reports = DB::table('service_charge_saved_reports')->orderBy('id')->get();
+        $this->assertSame(1250.0, (float) $reports[0]->total_billed);
+        $this->assertSame(1000.5, (float) $reports[0]->payments_received);
+        $this->assertSame(-249.5, (float) $reports[0]->net_movement);
+        $this->assertSame(1750.0, (float) $reports[1]->total_billed);
+        foreach ($reports as $report) {
+            $this->get(route('admin.service-charge.reports.download', $report->id))->assertOk()->assertHeader('Content-Type', 'application/pdf');
+            $pdf = Storage::disk('local')->get($report->file_path);
+            $this->assertStringStartsWith('%PDF', $pdf);
+            if ($directory = getenv('AVM_TEST_PDF_DIR')) file_put_contents($directory.'/'.$report->scope.'.pdf', $pdf);
+        }
+        $this->delete(route('admin.service-charge.reports.delete', $reports[0]->id))->assertRedirect();
+        $this->assertDatabaseCount('service_charge_transactions', 4);
+        $this->assertDatabaseCount('service_charge_saved_reports', 1);
+    }
+
+    public function test_electricity_index_includes_bill_snapshot_in_expenses_and_shows_signed_balance(): void
+    {
+        $user = new User(['name' => 'Reporting admin', 'email' => 'reporting@example.test']);
+        $user->id = 1;
+        $user->setRelation('users_permission', new \App\Models\UserPermission);
+        $this->actingAs($user);
+        DB::table('power_saved_reports')->insert(['title' => 'Snapshot', 'scope' => 'owner',
+            'start_date' => '2026-03-01', 'end_date' => '2026-03-31', 'electricity_vended' => 400,
+            'diesel_total' => 200, 'misc_total' => 100, 'bill_total' => 150, 'file_path' => 'fixture.pdf']);
+        $_SERVER['REQUEST_URI'] = '/admin/utility-stats';
+        $this->get(route('admin.utility-stats.index'))->assertOk()->assertSee('Expenses')->assertSee('Balance')
+            ->assertSee('450.00')->assertSee('-50.00')->assertSee('ur-money text-danger', false);
+        Storage::disk('local')->put('fixture.pdf', '%PDF-existing-contents');
+        $existing = DB::table('power_saved_reports')->first();
+        $this->get(route('admin.utility-stats.reports.download', $existing->id))->assertOk();
+        $this->assertSame('%PDF-existing-contents', Storage::disk('local')->get('fixture.pdf'));
+
+        $pdf = app('dompdf.wrapper')->loadView('admin.power-stats.pdf', [
+            'start' => '2026-03-01', 'end' => '2026-03-31', 'scope' => 'owner', 'unit' => null,
+            'rows' => collect([(object) ['amount' => 400, 'cost' => 375, 'kwh' => 26, 'external_label' => 'AFLOOR1', 'account' => 'AFLOOR1',
+                'meter_number' => '001', 'token_date' => '2026-03-06', 'tariff' => 'Residential', 'payment_ref' => 'Sample', 'token' => '1234']]),
+            'dieselRows' => collect(), 'miscRows' => collect(), 'billRows' => collect(),
+        ])->setPaper('a4', 'landscape')->output();
+        $this->assertStringStartsWith('%PDF', $pdf);
+        if ($directory = getenv('AVM_TEST_PDF_DIR')) file_put_contents($directory.'/electricity.pdf', $pdf);
+    }
+
+    private function importer(array $pages, array &$history): ServiceChargeImporter
+    {
+        $stack = HandlerStack::create(new MockHandler(array_map(function ($body) {
+            return $body instanceof Response ? $body : new Response(200, [], json_encode($body, JSON_THROW_ON_ERROR));
+        }, $pages)));
+        $stack->push(Middleware::history($history));
+        $portal = Mockery::mock(PowerImporter::class);
+        $portal->shouldReceive('authenticatedClient')->once()->andReturn(new Client(['handler' => $stack]));
+        return new ServiceChargeImporter($portal);
+    }
+
+    private function row(int $id, array $override = []): array
+    {
+        return array_replace(['transid' => (string) $id, 'acctid' => 'AFLOOR1', 'description' => 'Service Charge',
+            'credit' => 0, 'debit' => 0, 'balance' => 0, 'inputedby' => 'Fixture', 'tstamp' => '2026-03-06 12:30:00'], $override);
+    }
+}

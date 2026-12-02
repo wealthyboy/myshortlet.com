@@ -5,7 +5,7 @@
 </style>
 <div class="container-fluid ur-index">
  <div class="ur-top">
-  <div><h3 style="font-weight:700;margin:0 0 5px">Utility Stats</h3><p class="ur-muted">Saved utility reports, statistics and downloads</p></div>
+  <div><h3 style="font-weight:700;margin:0 0 5px">Electricity Report</h3><p class="ur-muted">Saved electricity reports, statistics and downloads</p></div>
   <div class="ur-actions">
    <a href="{{route('admin.utility-stats.create')}}" class="btn btn-primary">+ Create Report</a>
    <a href="{{route('admin.utility-stats.create')}}" class="btn btn-default">Refresh Transactions</a>
@@ -31,14 +31,18 @@
  <div class="ur-panel">
   <h4 style="font-weight:700;margin-top:0">Generated Reports</h4>
   <div class="ur-scroll" role="region" aria-label="Generated reports table, scroll horizontally to see all columns" tabindex="0"><table class="table table-striped ur-report-table">
-   <thead><tr><th>Report</th><th>Reporting period</th><th>Transactions</th><th>Electricity vended</th><th>Diesel (₦)</th><th>Miscellaneous (₦)</th><th>Generated</th><th>Actions</th></tr></thead>
+   <thead><tr><th>Report</th><th>Reporting period</th><th>Transactions</th><th>Electricity vended</th><th>Expenses (₦)</th><th>Balance (₦)</th><th>Generated</th><th>Actions</th></tr></thead>
    <tbody>
     @forelse($reports as $report)
      <tr><td><strong>{{$report->title}}</strong><div class="ur-muted">{{str_replace('_',' ',ucwords($report->scope,'_'))}}</div></td>
      <td class="ur-period">{{$report->start_date}} — {{$report->end_date}}</td><td>{{number_format($report->transaction_count)}}</td>
      <td class="ur-money">₦{{number_format($report->electricity_vended,2)}}</td>
-     <td class="ur-money">₦{{number_format($report->scope === 'owner' ? ($report->diesel_total ?? 0) : 0, 2)}}</td>
-     <td class="ur-money">₦{{number_format($report->scope === 'owner' ? ($report->misc_total ?? 0) : 0, 2)}}</td>
+     @php
+        $expenses = round(($report->diesel_total ?? 0) + ($report->misc_total ?? 0) + ($report->bill_total ?? 0), 2);
+        $balance = round($report->electricity_vended - $expenses, 2);
+     @endphp
+     <td class="ur-money">₦{{number_format($expenses, 2)}}</td>
+     <td class="ur-money {{$balance > 0 ? 'text-success' : ($balance < 0 ? 'text-danger' : '')}}">₦{{number_format($balance, 2)}}</td>
      <td>{{$report->created_at}}</td>
      <td><div class="ur-actions">
       <a class="btn btn-sm btn-info" href="{{route('admin.utility-stats.reports.download',$report->id)}}">Download PDF</a>

@@ -2,6 +2,8 @@
 return [
     'login_url' => env('POWER_STATS_LOGIN_URL', 'http://178.62.65.190/avenuemontaigne/index.php'),
     'history_url' => env('POWER_STATS_HISTORY_URL', 'http://178.62.65.190/avenuemontaigne/backoffice/clientservices/vendinghx.php'),
+    'service_charge_url' => env('SERVICE_CHARGE_VENDOR_URL', 'http://178.62.65.190/avenuemontaigne/backoffice/clientservices/transactions-sc.php'),
+    'service_charge_sync_enabled' => env('SERVICE_CHARGE_SYNC_ENABLED', false),
     'username' => env('POWER_STATS_USERNAME'),
     'password' => env('POWER_STATS_PASSWORD'),
     'username_field' => env('POWER_STATS_USERNAME_FIELD'),
