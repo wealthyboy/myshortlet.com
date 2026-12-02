@@ -1,0 +1,1 @@
+Apply after the Utility Stats owner summary patch. PDF summary now appears above apartment transaction tables for every report scope. Owner report includes dated miscellaneous expense descriptions and category breakdown; apartment reports remain electricity-only. No database changes.
