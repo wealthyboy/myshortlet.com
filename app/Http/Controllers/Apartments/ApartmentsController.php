@@ -21,6 +21,7 @@ use  Illuminate\Support\Str;
 use Carbon\Carbon;
 use App\Http\Resources\PropertyLists;
 use App\Http\Resources\ApartmentResource;
+use App\Services\BookingPricingService;
 
 
 
@@ -39,6 +40,9 @@ class ApartmentsController extends Controller
      */
     public function apartments(Request $request)
     {
+        if (! $request->filled('check_in_checkout')) {
+            $request->attributes->set('listing_price_preview_range', BookingPricingService::defaultListingRange());
+        }
 
 
 

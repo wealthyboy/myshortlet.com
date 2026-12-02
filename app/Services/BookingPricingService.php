@@ -162,6 +162,13 @@ class BookingPricingService
         return $this->quote($apartment, $checkIn, $checkOut)['average_nightly'];
     }
 
+    public static function defaultListingRange(): string
+    {
+        $today = Carbon::today('Africa/Lagos');
+
+        return $today->toDateString().' to '.$today->copy()->addDay()->toDateString();
+    }
+
     protected function peakForNight(Carbon $night, Collection $peakPeriods)
     {
         return $peakPeriods

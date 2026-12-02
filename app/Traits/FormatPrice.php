@@ -90,6 +90,10 @@ trait FormatPrice
   public function getDiscountedPriceAttribute()
   {
     if (null !== $this->sale_price &&  optional($this->sale_price_expires)->isFuture()) {
+      if ($this instanceof Apartment && request()->attributes->has('listing_price_preview_range')
+        && $this->getConvertedPeakPriceAttribute() > 0) {
+        return null;
+      }
       return $this->ConvertCurrencyRate($this->sale_price);
     }
   }
@@ -129,11 +133,10 @@ trait FormatPrice
 
   public function getConvertedPriceAttribute()
   {
-    // Peak pricing belongs to the requested stay dates, never to today's
-    // calendar date. Only apartments are date-priced; Property, Voucher and
-    // extra-service models that share this trait keep their normal conversion.
+    // Public listings can supply a one-night display preview. Booking and
+    // other callers still require a selected stay to show a dated rate.
     if ($this instanceof Apartment) {
-      $checkInOut = request()->get('check_in_checkout') ?: session('check_in_checkout');
+      $checkInOut = $this->listingPriceRange();
 
       if ($checkInOut) {
         try {
@@ -185,7 +188,7 @@ trait FormatPrice
       return 0;
     }
 
-    $checkInOut = request()->get('check_in_checkout') ?: session('check_in_checkout');
+    $checkInOut = $this->listingPriceRange();
 
     if (! $checkInOut) {
       return 0;
@@ -213,6 +216,13 @@ trait FormatPrice
     }
 
     return 0;
+  }
+
+  protected function listingPriceRange()
+  {
+    return request()->get('check_in_checkout')
+      ?: request()->attributes->get('listing_price_preview_range')
+      ?: session('check_in_checkout');
   }
 
 

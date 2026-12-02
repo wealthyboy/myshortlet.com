@@ -21,6 +21,7 @@ use App\Models\User;
 use Illuminate\Support\Facades\Storage;
 use App\Models\PeakPeriod;
 use App\Models\UserTracking;
+use App\Services\BookingPricingService;
 
 class HomeController
 {
@@ -123,6 +124,9 @@ class HomeController
 
     public function home(Request $request)
     {
+        if (! $request->filled('check_in_checkout')) {
+            $request->attributes->set('listing_price_preview_range', BookingPricingService::defaultListingRange());
+        }
         $site_status = Live::first();
         $states = Location::where('location_type', 'state')->has('properties')->latest()->get();
         $cities = Location::where('location_type', 'city')->has('properties')->latest()->get();
