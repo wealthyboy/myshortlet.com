@@ -5,7 +5,7 @@
     if (!form) return;
 
     const receipt = form.elements.receipt;
-    const drop = receipt.closest('.us-drop');
+    const drop = form.querySelector('.us-drop');
     const preview = form.querySelector('[data-us-receipt-preview]');
     const filename = form.querySelector('[data-us-receipt-name]');
     const status = form.querySelector('[data-us-diesel-status]');
@@ -33,13 +33,13 @@
     receipt.addEventListener('change', updatePreview);
     drop.addEventListener('dragover', event => {
         event.preventDefault();
-        drop.style.background = '#edf5ff';
+        if (!receipt.disabled) drop.classList.add('is-dragging');
     });
-    drop.addEventListener('dragleave', () => { drop.style.background = ''; });
+    drop.addEventListener('dragleave', () => { drop.classList.remove('is-dragging'); });
     drop.addEventListener('drop', event => {
         event.preventDefault();
-        drop.style.background = '';
-        if (!button.disabled && event.dataTransfer.files.length === 1) {
+        drop.classList.remove('is-dragging');
+        if (!receipt.disabled && event.dataTransfer.files.length === 1) {
             try {
                 receipt.files = event.dataTransfer.files;
                 updatePreview();
