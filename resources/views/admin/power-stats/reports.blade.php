@@ -1,7 +1,7 @@
 @extends('admin.layouts.app')
 @section('content')
 <style>
-.ur-index{padding:24px 28px 45px}.ur-index .ur-panel{background:white;border:1px solid #e4e8ed;border-radius:10px;padding:23px;margin-bottom:18px}.ur-index .ur-top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}.ur-index .ur-cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin:18px 0}.ur-index .ur-card{background:#fff;border:1px solid #e4e8ed;border-radius:9px;padding:18px}.ur-index .ur-card strong{font-size:25px;display:block;margin-top:7px}.ur-index .ur-muted{color:#657080}.ur-index .ur-filters{display:flex;flex-wrap:wrap;gap:10px;align-items:end}.ur-index .ur-filters>div{flex:1;min-width:145px}.ur-index label{display:block;font-weight:600;margin-bottom:5px}.ur-index .form-control{height:40px}.ur-index .table th,.ur-index .table td{padding:12px;vertical-align:middle}.ur-index .ur-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.ur-index .btn{font-weight:600}.ur-index .ur-scroll{overflow-x:auto}@media(max-width:900px){.ur-index{padding:14px}.ur-index .ur-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:520px){.ur-index .ur-cards{grid-template-columns:1fr}}
+.ur-index{padding:24px 28px 45px}.ur-index .ur-panel{background:white;border:1px solid #e4e8ed;border-radius:10px;padding:23px;margin-bottom:18px}.ur-index .ur-top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}.ur-index .ur-cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin:18px 0}.ur-index .ur-card{background:#fff;border:1px solid #e4e8ed;border-radius:9px;padding:18px}.ur-index .ur-card strong{font-size:25px;display:block;margin-top:7px}.ur-index .ur-muted{color:#657080}.ur-index .ur-filters{display:flex;flex-wrap:wrap;gap:10px;align-items:end}.ur-index .ur-filters>div{flex:1;min-width:145px}.ur-index label{display:block;font-weight:600;margin-bottom:5px}.ur-index .form-control{height:40px}.ur-index .table th,.ur-index .table td{padding:12px;vertical-align:middle}.ur-index .ur-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.ur-index .btn{font-weight:600}.ur-index .ur-scroll{width:100%;max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}.ur-index .ur-report-table{width:100%;min-width:1120px;border-collapse:collapse}.ur-index .ur-report-table thead th{font-size:12px!important;font-weight:800!important;letter-spacing:.025em;line-height:1.3;white-space:nowrap;color:#303b49;padding:11px 10px!important}.ur-index .ur-report-table tbody td{font-size:13px;padding:11px 10px!important}.ur-index .ur-report-table .ur-money{white-space:nowrap;font-variant-numeric:tabular-nums}.ur-index .ur-report-table .ur-period{white-space:nowrap}.ur-index .ur-report-table .ur-actions{flex-wrap:nowrap;white-space:nowrap}.ur-index .ur-report-table .ur-actions .btn{font-size:11px;padding:7px 10px}.ur-index .ur-scroll:focus-visible{outline:2px solid #2486ba;outline-offset:2px}@media(max-width:900px){.ur-index{padding:14px}.ur-index .ur-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:520px){.ur-index .ur-cards{grid-template-columns:1fr}.ur-index .ur-panel{padding:14px}.ur-index .ur-report-table{min-width:1050px}.ur-index .ur-report-table thead th{font-size:11px!important}.ur-index .ur-report-table tbody td{font-size:12px}}
 </style>
 <div class="container-fluid ur-index">
  <div class="ur-top">
@@ -30,15 +30,15 @@
  </div>
  <div class="ur-panel">
   <h4 style="font-weight:700;margin-top:0">Generated Reports</h4>
-  <div class="ur-scroll"><table class="table table-striped">
+  <div class="ur-scroll" role="region" aria-label="Generated reports table, scroll horizontally to see all columns" tabindex="0"><table class="table table-striped ur-report-table">
    <thead><tr><th>Report</th><th>Reporting period</th><th>Transactions</th><th>Electricity vended</th><th>Diesel (₦)</th><th>Miscellaneous (₦)</th><th>Generated</th><th>Actions</th></tr></thead>
    <tbody>
     @forelse($reports as $report)
      <tr><td><strong>{{$report->title}}</strong><div class="ur-muted">{{str_replace('_',' ',ucwords($report->scope,'_'))}}</div></td>
-     <td>{{$report->start_date}} — {{$report->end_date}}</td><td>{{number_format($report->transaction_count)}}</td>
-     <td>₦{{number_format($report->electricity_vended,2)}}</td>
-     <td>₦{{number_format($report->scope === 'owner' ? ($report->diesel_total ?? 0) : 0, 2)}}</td>
-     <td>₦{{number_format($report->scope === 'owner' ? ($report->misc_total ?? 0) : 0, 2)}}</td>
+     <td class="ur-period">{{$report->start_date}} — {{$report->end_date}}</td><td>{{number_format($report->transaction_count)}}</td>
+     <td class="ur-money">₦{{number_format($report->electricity_vended,2)}}</td>
+     <td class="ur-money">₦{{number_format($report->scope === 'owner' ? ($report->diesel_total ?? 0) : 0, 2)}}</td>
+     <td class="ur-money">₦{{number_format($report->scope === 'owner' ? ($report->misc_total ?? 0) : 0, 2)}}</td>
      <td>{{$report->created_at}}</td>
      <td><div class="ur-actions">
       <a class="btn btn-sm btn-info" href="{{route('admin.utility-stats.reports.download',$report->id)}}">Download PDF</a>
