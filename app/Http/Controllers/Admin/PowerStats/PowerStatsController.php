@@ -111,18 +111,18 @@ class PowerStatsController extends Controller
         $filename='utility-stats-'.$scope.'-'.$start.'-to-'.$end.'.csv';
         return response()->streamDownload(function () use ($start,$end,$scope,$unit) {
             $out=fopen('php://output','w');
-            fputcsv($out,['Account','Meter No','Apartment/Label','Amount','Cost','Token Date','Tariff','kWh','Payment Ref','Token','Token Reference','Additional Fields']);
+            fputcsv($out,['Account','Meter No','Apartment/Label','Amount (NGN)','Cost (NGN)','Token Date','Tariff','kWh','Payment Ref','Token','Token Reference','Additional Fields']);
             UtilityStats::transactions($start,$end,$scope,$unit)->orderBy('id')->chunk(300,function ($rows) use ($out) {
                 foreach ($rows as $r) fputcsv($out,[$r->account,$r->meter_number,UtilityStats::display($r->external_label ?: $r->account),$r->amount,$r->cost,$r->token_date,$r->tariff,$r->kwh,$r->payment_ref,$r->token,$r->token_reference,$r->raw_fields]);
             });
             if ($scope === 'owner') {
                 fputcsv($out,[]);fputcsv($out,['DIESEL PURCHASES']);
-                fputcsv($out,['Date','Litres','Total cost','Supplier','Notes','Receipt filename']);
+                fputcsv($out,['Date','Litres','Total cost (NGN)','Supplier','Notes','Receipt filename']);
                 DB::table('power_diesel_purchases')->whereBetween('purchase_date',[$start,$end])->orderBy('purchase_date')->chunk(300,function ($rows) use ($out) {
                     foreach ($rows as $r) fputcsv($out,[$r->purchase_date,$r->litres,$r->total_cost,$r->supplier,$r->notes,$r->receipt_name]);
                 });
                 fputcsv($out,[]);fputcsv($out,['MISCELLANEOUS EXPENSES']);
-                fputcsv($out,['Date','Description','Amount']);
+                fputcsv($out,['Date','Description','Amount (NGN)']);
                 DB::table('power_miscellaneous_expenses')->whereBetween('expense_date',[$start,$end])->orderBy('expense_date')->chunk(300,function ($rows) use ($out) {
                     foreach ($rows as $r) fputcsv($out,[$r->expense_date,$r->description,$r->amount]);
                 });
