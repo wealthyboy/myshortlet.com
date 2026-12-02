@@ -321,6 +321,21 @@ class ServiceChargeReportingTest extends TestCase
         }
     }
 
+    public function test_apartment_expense_migration_can_finish_an_existing_table(): void
+    {
+        \Illuminate\Support\Facades\Schema::table('apartment_miscellaneous_expenses', function ($table) {
+            $table->dropIndex('apartment_misc_unit_date_idx');
+        });
+        $expense = ['apartment_key' => 'AFLOOR1', 'expense_date' => '2026-03-06', 'description' => 'Keep existing expense', 'amount' => 5];
+        DB::table('apartment_miscellaneous_expenses')->insert($expense);
+        $migration = require database_path('migrations/2026_12_02_230000_create_apartment_miscellaneous_expenses_table.php');
+        $migration->up();
+        $migration->up();
+        $indexes = DB::connection()->getDoctrineSchemaManager()->listTableIndexes('apartment_miscellaneous_expenses');
+        $this->assertArrayHasKey('apartment_misc_unit_date_idx', $indexes);
+        $this->assertDatabaseHas('apartment_miscellaneous_expenses', $expense);
+    }
+
     private function prepareElectricityReport(): void
     {
         require_once database_path('migrations/2026_12_02_000001_create_power_stats_tables.php');
