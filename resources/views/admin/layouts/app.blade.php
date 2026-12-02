@@ -83,8 +83,8 @@
                 </div>
                 <ul class="nav">
                     {{-- POWER-STATS-MODULE-20261202 --}}
-                    <li class="{{ request()->routeIs('admin.power-stats.*') ? 'active' : '' }}">
-                        <a href="{{ route('admin.power-stats.index') }}"><i class="fa fa-bolt"></i><p> Power Stats </p></a>
+                    <li class="{{ request()->routeIs('admin.power-stats.*') || request()->routeIs('admin.utility-stats.*') ? 'active' : '' }}">
+                        <a href="{{ route('admin.utility-stats.index') }}"><i class="fa fa-bolt"></i><p> Utility Stats </p></a>
                     </li>
 
 

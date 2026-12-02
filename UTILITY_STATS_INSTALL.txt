@@ -1,0 +1,36 @@
+AVM UTILITY STATS UPGRADE — 2026-12-02
+=====================================
+Patch contents are only changed/new project-root-relative paths.
+
+IMPORTANT: routes/web.php and resources/views/admin/layouts/app.blade.php were
+based on the last available Power Stats Phase 1 patch. If you changed these
+files directly on the live server since then, REVIEW/DIFF BEFORE MERGING to
+avoid overwriting those later changes. All other files are scoped to Utility Stats.
+
+INSTALL ON AVM SERVER:
+  cd /home/forge/avenuemontaigne.ng
+  php artisan migrate --force
+  php artisan optimize:clear
+  php artisan route:list | grep utility-stats
+
+OPEN:
+  https://avenuemontaigne.ng/admin/utility-stats
+
+Refresh All Transactions invokes the existing authenticated PowerImporter.
+The current scheduler remains unchanged and keeps its 14-day interval.
+The new report filters default to the full calendar month (December 1–31).
+Individual apartment / all apartments exclude diesel and miscellaneous.
+Owner report includes all electricity, diesel, and miscellaneous.
+Diesel receipts are private files in storage/app/utility-stats/diesel-receipts,
+retrievable only via the admin-authenticated receipt download route.
+Existing power_transactions, power_meters, power_diesel_purchases and
+power_sync_runs are not dropped or re-imported by this patch.
+
+TEST:
+1. Owner report, filter December 2026; compare 9 transactions in previous sample.
+2. Choose AM1 Mars, verify electricity only in PDF/CSV.
+3. Save a diesel purchase with date and receipt, download its attachment.
+4. Add multiple miscellaneous expenses on one date.
+5. Refresh and verify new records without duplicates.
+
+Caveat: no access to live AVM DB or browser; test after deployment.

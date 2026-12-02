@@ -3,64 +3,141 @@ namespace App\Http\Controllers\Admin\PowerStats;
 
 use App\Http\Controllers\Controller;
 use App\Services\PowerStats\PowerImporter;
+use App\Support\UtilityStats;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
 
 class PowerStatsController extends Controller
 {
+    private function scope(Request $request)
+    {
+        $scope = $request->input('scope', 'owner');
+        if (!in_array($scope, ['owner','all_apartments','apartment'], true)) abort(422, 'Invalid report type.');
+        $unit = $request->input('unit');
+        if ($scope === 'apartment' && !array_key_exists(UtilityStats::normalized($unit), UtilityStats::UNITS)) abort(422, 'Select a valid apartment.');
+        return [$scope,$unit];
+    }
+
     public function index(Request $request)
     {
-        $month = preg_match('/^\d{4}-\d{2}$/', $request->get('month','')) ? $request->get('month') : now()->format('Y-m');
-        $start = $month.'-01'; $end = date('Y-m-d',strtotime($start.' +1 month'));
-        $base=DB::table('power_transactions')->where('token_date','>=',$start)->where('token_date','<',$end);
-        $summary=(clone $base)->selectRaw('COUNT(*) as transactions, COALESCE(SUM(amount),0) as amount, COALESCE(SUM(cost),0) as cost, COALESCE(SUM(kwh),0) as kwh')->first();
-        $byMeter=(clone $base)->selectRaw('COALESCE(NULLIF(external_label,\'\'), meter_number, \'Unmapped\') as label, COUNT(*) as transactions, SUM(amount) as amount, SUM(cost) as cost, SUM(kwh) as kwh')->groupBy('label')->orderBy('label')->get();
-        $transactions=(clone $base)->orderBy('token_date','desc')->paginate(40)->appends(['month'=>$month]);
-        $diesel=DB::table('power_diesel_purchases')->where('purchase_date','>=',$start)->where('purchase_date','<',$end)->sum('total_cost');
-        $sync=DB::table('power_sync_runs')->orderBy('id','desc')->first();
-        $meters=DB::table('power_meters')->orderBy('external_label')->get();
-        return view('admin.power-stats.index',compact('month','summary','byMeter','transactions','diesel','sync','meters'));
+        list($month,$start,$end) = UtilityStats::range($request);
+        list($scope,$unit) = $this->scope($request);
+        $base = UtilityStats::transactions($start,$end,$scope,$unit);
+        $summary = (clone $base)->selectRaw('COUNT(*) as transactions, COALESCE(SUM(amount),0) as amount, COALESCE(SUM(cost),0) as cost, COALESCE(SUM(kwh),0) as kwh')->first();
+        $byMeter = (clone $base)->selectRaw("COALESCE(NULLIF(external_label,''), meter_number, 'Unmapped') as label, COUNT(*) as transactions, SUM(amount) as amount, SUM(cost) as cost, SUM(kwh) as kwh")->groupBy('label')->orderBy('label')->get();
+        $transactions = (clone $base)->orderBy('token_date','desc')->paginate(40)->appends($request->only(['month','start_date','end_date','scope','unit']));
+        $diesel = $scope === 'owner' ? DB::table('power_diesel_purchases')->whereBetween('purchase_date',[$start,$end])->sum('total_cost') : 0;
+        $misc = $scope === 'owner' ? DB::table('power_miscellaneous_expenses')->whereBetween('expense_date',[$start,$end])->sum('amount') : 0;
+        $dieselRows = $scope === 'owner' ? DB::table('power_diesel_purchases')->whereBetween('purchase_date',[$start,$end])->orderBy('purchase_date','desc')->get() : collect();
+        $miscRows = $scope === 'owner' ? DB::table('power_miscellaneous_expenses')->whereBetween('expense_date',[$start,$end])->orderBy('expense_date','desc')->get() : collect();
+        $sync = DB::table('power_sync_runs')->orderByDesc('id')->first();
+        $meters = DB::table('power_meters')->orderBy('external_label')->get();
+        $allCount = DB::table('power_transactions')->count();
+        return view('admin.power-stats.index',compact('month','start','end','scope','unit','summary','byMeter','transactions','diesel','misc','dieselRows','miscRows','sync','meters','allCount'));
     }
-    public function importCsv(Request $request,PowerImporter $importer)
+
+    public function importCsv(Request $request, PowerImporter $importer)
     {
         $request->validate(['file'=>'required|file|mimes:csv,txt|max:20480']);
-        try { $count=$importer->importCsv($request->file('file')->getRealPath()); return back()->with('success',"Imported/updated {$count} rows."); }
+        try { $count=$importer->importCsv($request->file('file')->getRealPath()); return back()->with('success',"Imported or updated {$count} rows."); }
         catch (\Throwable $e) { return back()->withErrors(['import'=>$e->getMessage()]); }
     }
+
     public function sync(PowerImporter $importer)
     {
-        try { $importer->import('manual'); return back()->with('success','Synchronization completed.'); }
-        catch (\Throwable $e) { return back()->withErrors(['sync'=>$e->getMessage()]); }
+        try {
+            $importer->import('manual');
+            $run=DB::table('power_sync_runs')->orderByDesc('id')->first();
+            return back()->with('success','Refresh completed: '.($run->message ?? 'transactions synchronized.'));
+        } catch (\Throwable $e) { return back()->withErrors(['sync'=>$e->getMessage()]); }
     }
+
     public function diesel(Request $request)
     {
-        $data=$request->validate(['purchase_date'=>'required|date','litres'=>'nullable|numeric|min:0','total_cost'=>'required|numeric|min:0','supplier'=>'nullable|string|max:255','notes'=>'nullable|string|max:2000']);
+        $data=$request->validate([
+            'purchase_date'=>'required|date','litres'=>'nullable|numeric|min:0',
+            'total_cost'=>'required|numeric|min:0','supplier'=>'nullable|string|max:255',
+            'notes'=>'nullable|string|max:2000',
+            'receipt'=>'nullable|file|mimes:pdf,jpg,jpeg,png|max:10240',
+        ]);
+        unset($data['receipt']);
+        if ($request->hasFile('receipt')) {
+            $file=$request->file('receipt');
+            $data['receipt_path']=$file->store('utility-stats/diesel-receipts','local');
+            $data['receipt_name']=$file->getClientOriginalName();
+        }
         DB::table('power_diesel_purchases')->insert($data+['created_at'=>now(),'updated_at'=>now()]);
         return back()->with('success','Diesel purchase saved.');
     }
+
+    public function receipt($id)
+    {
+        $purchase=DB::table('power_diesel_purchases')->where('id',$id)->first();
+        if (!$purchase || !$purchase->receipt_path || !Storage::disk('local')->exists($purchase->receipt_path)) abort(404);
+        return Storage::disk('local')->download($purchase->receipt_path,$purchase->receipt_name ?: 'receipt');
+    }
+
+    public function miscellaneous(Request $request)
+    {
+        $data=$request->validate([
+            'expense_date'=>'required|date',
+            'items'=>'required|array|min:1|max:100',
+            'items.*.description'=>'required|string|max:255',
+            'items.*.amount'=>'required|numeric|min:0.01',
+        ]);
+        DB::transaction(function () use ($data) {
+            foreach ($data['items'] as $item) {
+                DB::table('power_miscellaneous_expenses')->insert([
+                    'expense_date'=>$data['expense_date'], 'description'=>$item['description'],
+                    'amount'=>$item['amount'],'created_at'=>now(),'updated_at'=>now(),
+                ]);
+            }
+        });
+        return back()->with('success',count($data['items']).' miscellaneous expenses saved.');
+    }
+
     public function meter(Request $request)
     {
         $data=$request->validate(['external_label'=>'required|string|max:255','meter_number'=>'nullable|string|max:255','unit_name'=>'required|string|max:255','unit_type'=>'required|in:apartment,boutique,restaurant']);
         DB::table('power_meters')->updateOrInsert(['external_label'=>$data['external_label']],$data+['updated_at'=>now()]);
         return back()->with('success','Meter mapping saved.');
     }
+
     public function csv(Request $request)
     {
-        $month=preg_match('/^\d{4}-\d{2}$/',$request->get('month',''))?$request->get('month'):now()->format('Y-m');
-        $filename='power-stats-'.$month.'.csv';
-        return response()->streamDownload(function() use($month){
+        list($month,$start,$end)=UtilityStats::range($request);
+        list($scope,$unit)=$this->scope($request);
+        $filename='utility-stats-'.$scope.'-'.$start.'-to-'.$end.'.csv';
+        return response()->streamDownload(function () use ($start,$end,$scope,$unit) {
             $out=fopen('php://output','w');
             fputcsv($out,['Account','Meter No','Apartment/Label','Amount','Cost','Token Date','Tariff','kWh','Payment Ref','Token','Token Reference','Additional Fields']);
-            DB::table('power_transactions')->where('token_date','>=',$month.'-01')->where('token_date','<',date('Y-m-d',strtotime($month.'-01 +1 month')))->orderBy('id')->chunk(300,function($rows)use($out){foreach($rows as $r) fputcsv($out,[$r->account,$r->meter_number,$r->external_label,$r->amount,$r->cost,$r->token_date,$r->tariff,$r->kwh,$r->payment_ref,$r->token,$r->token_reference,$r->raw_fields]);});
+            UtilityStats::transactions($start,$end,$scope,$unit)->orderBy('id')->chunk(300,function ($rows) use ($out) {
+                foreach ($rows as $r) fputcsv($out,[$r->account,$r->meter_number,UtilityStats::display($r->external_label ?: $r->account),$r->amount,$r->cost,$r->token_date,$r->tariff,$r->kwh,$r->payment_ref,$r->token,$r->token_reference,$r->raw_fields]);
+            });
+            if ($scope === 'owner') {
+                fputcsv($out,[]);fputcsv($out,['DIESEL PURCHASES']);
+                fputcsv($out,['Date','Litres','Total cost','Supplier','Notes','Receipt filename']);
+                DB::table('power_diesel_purchases')->whereBetween('purchase_date',[$start,$end])->orderBy('purchase_date')->chunk(300,function ($rows) use ($out) {
+                    foreach ($rows as $r) fputcsv($out,[$r->purchase_date,$r->litres,$r->total_cost,$r->supplier,$r->notes,$r->receipt_name]);
+                });
+                fputcsv($out,[]);fputcsv($out,['MISCELLANEOUS EXPENSES']);
+                fputcsv($out,['Date','Description','Amount']);
+                DB::table('power_miscellaneous_expenses')->whereBetween('expense_date',[$start,$end])->orderBy('expense_date')->chunk(300,function ($rows) use ($out) {
+                    foreach ($rows as $r) fputcsv($out,[$r->expense_date,$r->description,$r->amount]);
+                });
+            }
             fclose($out);
         },$filename,['Content-Type'=>'text/csv']);
     }
+
     public function pdf(Request $request)
     {
-        $month=preg_match('/^\d{4}-\d{2}$/',$request->get('month',''))?$request->get('month'):now()->format('Y-m');
-        $start=$month.'-01';$end=date('Y-m-d',strtotime($start.' +1 month'));
-        $rows=DB::table('power_transactions')->where('token_date','>=',$start)->where('token_date','<',$end)->orderBy('external_label')->orderBy('token_date')->get();
-        $diesel=DB::table('power_diesel_purchases')->where('purchase_date','>=',$start)->where('purchase_date','<',$end)->sum('total_cost');
-        return app('dompdf.wrapper')->loadView('admin.power-stats.pdf',compact('month','rows','diesel'))->setPaper('a4','landscape')->download('power-stats-'.$month.'.pdf');
+        list($month,$start,$end)=UtilityStats::range($request);
+        list($scope,$unit)=$this->scope($request);
+        $rows=UtilityStats::transactions($start,$end,$scope,$unit)->orderBy('external_label')->orderBy('token_date')->get();
+        $dieselRows=$scope==='owner'?DB::table('power_diesel_purchases')->whereBetween('purchase_date',[$start,$end])->orderBy('purchase_date')->get():collect();
+        $miscRows=$scope==='owner'?DB::table('power_miscellaneous_expenses')->whereBetween('expense_date',[$start,$end])->orderBy('expense_date')->get():collect();
+        return app('dompdf.wrapper')->loadView('admin.power-stats.pdf',compact('start','end','scope','unit','rows','dieselRows','miscRows'))->setPaper('a4','landscape')->download('utility-stats-'.$scope.'-'.$start.'-'.$end.'.pdf');
     }
 }
