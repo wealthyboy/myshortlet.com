@@ -85,11 +85,16 @@ class ServiceChargeController extends Controller
 
     public function delete($id)
     {
-        $report = DB::table('service_charge_saved_reports')->find($id);
-        abort_unless($report, 404);
-        DB::table('service_charge_saved_reports')->where('id', $id)->delete();
+        [$report, $miscCount] = DB::transaction(function () use ($id) {
+            $report = DB::table('service_charge_saved_reports')->lockForUpdate()->find($id);
+            abort_unless($report, 404);
+            $miscCount = ApartmentMiscellaneousExpenses::deleteForReport($report);
+            DB::table('service_charge_saved_reports')->where('id', $id)->delete();
+            return [$report, $miscCount];
+        });
         Storage::disk('local')->delete($report->file_path);
-        return redirect()->route('admin.service-charge.index')->with('success', 'Saved report deleted. Imported transactions were not changed.');
+        return redirect()->route('admin.service-charge.index')
+            ->with('success', "Saved report deleted. Miscellaneous expenses removed: {$miscCount}. Imported transactions were not changed.");
     }
 
     public function refresh(ServiceChargeImporter $importer)

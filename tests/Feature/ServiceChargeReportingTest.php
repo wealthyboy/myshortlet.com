@@ -253,6 +253,71 @@ class ServiceChargeReportingTest extends TestCase
         }
     }
 
+    public function test_deleting_owner_report_removes_period_diesel_receipts_and_miscellaneous_only(): void
+    {
+        $this->prepareElectricityReport();
+        $range = ['start_date' => '2026-03-01', 'end_date' => '2026-03-31'];
+        $report = ['title' => 'Fixture', 'scope' => 'owner'] + $range;
+        $id = DB::table('power_saved_reports')->insertGetId($report + ['file_path' => 'target.pdf']);
+        $other = DB::table('power_saved_reports')->insertGetId($report + ['file_path' => 'overlapping.pdf']);
+        foreach (['target.pdf', 'overlapping.pdf', 'diesel/a.png', 'diesel/keep.png'] as $path) {
+            Storage::disk('local')->put($path, 'fixture');
+        }
+        DB::table('power_diesel_purchases')->insert([
+            ['purchase_date' => '2026-03-31', 'total_cost' => 5, 'receipt_path' => 'diesel/a.png'],
+            ['purchase_date' => '2026-04-01', 'total_cost' => 6, 'receipt_path' => 'diesel/keep.png'],
+        ]);
+        DB::table('power_miscellaneous_expenses')->insert([
+            ['expense_date' => '2026-03-01', 'amount' => 5, 'description' => 'Remove'],
+            ['expense_date' => '2026-02-28', 'amount' => 6, 'description' => 'Keep'],
+        ]);
+        DB::table('power_utility_bills')->insert(['bill_date' => '2026-03-15', 'amount' => 10]);
+        DB::table('power_transactions')->insert(['source_key' => 'fixture', 'token_date' => '2026-03-15 12:00:00']);
+        DB::table('apartment_miscellaneous_expenses')->insert(['apartment_key' => 'AFLOOR1', 'expense_date' => '2026-03-01', 'description' => 'Apartment expense', 'amount' => 4]);
+
+        $this->delete(route('admin.utility-stats.reports.delete', $id))->assertRedirect(route('admin.utility-stats.index'))
+            ->assertSessionHas('success', 'Saved report deleted. Diesel purchases removed: 1. Miscellaneous expenses removed: 1.');
+        $this->assertDatabaseMissing('power_saved_reports', ['id' => $id]);
+        $this->assertDatabaseHas('power_saved_reports', ['id' => $other]);
+        $this->assertDatabaseCount('power_diesel_purchases', 1);
+        $this->assertDatabaseHas('power_diesel_purchases', ['purchase_date' => '2026-04-01']);
+        $this->assertDatabaseCount('power_miscellaneous_expenses', 1);
+        $this->assertDatabaseHas('power_miscellaneous_expenses', ['expense_date' => '2026-02-28']);
+        $this->assertDatabaseCount('power_utility_bills', 1);
+        $this->assertDatabaseCount('power_transactions', 1);
+        $this->assertDatabaseCount('apartment_miscellaneous_expenses', 1);
+        Storage::disk('local')->assertMissing(['target.pdf', 'diesel/a.png']);
+        Storage::disk('local')->assertExists(['overlapping.pdf', 'diesel/keep.png']);
+    }
+
+    public function test_deleting_individual_reports_removes_only_that_apartments_period_expenses(): void
+    {
+        $this->prepareElectricityReport();
+        $range = ['start_date' => '2026-03-01', 'end_date' => '2026-03-31', 'title' => 'Fixture'];
+        $other = DB::table('power_saved_reports')->insertGetId($range + ['scope' => 'all_apartments', 'file_path' => 'all.pdf']);
+        DB::table('apartment_miscellaneous_expenses')->insert([
+            ['apartment_key' => 'AFLOOR1', 'expense_date' => '2026-03-01', 'description' => 'March expense', 'amount' => 5],
+            ['apartment_key' => 'AFLOOR3', 'expense_date' => '2026-03-01', 'description' => 'Other apartment', 'amount' => 5],
+            ['apartment_key' => 'AFLOOR1', 'expense_date' => '2026-04-01', 'description' => 'April expense', 'amount' => 5],
+        ]);
+        $this->delete(route('admin.utility-stats.reports.delete', $other))->assertRedirect();
+        $this->assertDatabaseCount('apartment_miscellaneous_expenses', 3);
+
+        foreach (['utility-stats' => 'power_saved_reports', 'service-charge' => 'service_charge_saved_reports'] as $module => $table) {
+            $summary = $module === 'service-charge' ? ['total_billed' => 0, 'payments_received' => 0, 'net_movement' => 0] : [];
+            $id = DB::table($table)->insertGetId($range + ['scope' => 'apartment', 'unit' => 'AFLOOR1', 'file_path' => 'apartment.pdf', 'transaction_count' => 0] + $summary);
+            Storage::disk('local')->put('apartment.pdf', 'fixture');
+            $this->delete(route('admin.'.$module.'.reports.delete', $id))->assertRedirect(route('admin.'.$module.'.index'));
+            $this->assertDatabaseMissing($table, ['id' => $id]);
+            $this->assertDatabaseMissing('apartment_miscellaneous_expenses', ['apartment_key' => 'AFLOOR1', 'expense_date' => '2026-03-01']);
+            $this->assertDatabaseCount('apartment_miscellaneous_expenses', 2);
+            Storage::disk('local')->assertMissing('apartment.pdf');
+            if ($module === 'utility-stats') {
+                DB::table('apartment_miscellaneous_expenses')->insert(['apartment_key' => 'AFLOOR1', 'expense_date' => '2026-03-01', 'description' => 'Another expense', 'amount' => 5]);
+            }
+        }
+    }
+
     private function prepareElectricityReport(): void
     {
         require_once database_path('migrations/2026_12_02_000001_create_power_stats_tables.php');

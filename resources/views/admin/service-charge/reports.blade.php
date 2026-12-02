@@ -29,7 +29,7 @@
 <td class="ur-money {{$report->net_movement > 0 ? 'text-success' : ($report->net_movement < 0 ? 'text-danger' : '')}}">₦{{number_format($report->net_movement,2)}}</td>
 <td>{{$report->created_at}}</td><td><div class="ur-actions">
 <a class="btn btn-sm btn-info" href="{{route('admin.service-charge.reports.download',$report->id)}}">Download PDF</a>
-<form method="POST" action="{{route('admin.service-charge.reports.delete',$report->id)}}" onsubmit="return confirm('Delete this saved PDF? Imported transactions will remain.');">@csrf @method('DELETE')<button type="submit" class="btn btn-sm btn-danger">Delete</button></form>
+<form method="POST" action="{{route('admin.service-charge.reports.delete',$report->id)}}" data-confirm="{{ $report->scope === 'apartment' ? 'Permanently delete this report and all miscellaneous expenses for this apartment in its date range? Future reports for these dates will no longer include them.' : 'Permanently delete this saved report? Source records will remain.' }}" onsubmit="return confirm(this.dataset.confirm);">@csrf @method('DELETE')<button type="submit" class="btn btn-sm btn-danger">Delete</button></form>
 </div></td></tr>
 @empty<tr><td colspan="8" class="text-center ur-muted" style="padding:30px">No reports found. Select <strong>Create Report</strong> to generate a PDF.</td></tr>@endforelse</tbody></table></div>
 {{$reports->links()}}</div></div>

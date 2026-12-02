@@ -46,7 +46,7 @@
      <td>{{$report->created_at}}</td>
      <td><div class="ur-actions">
       <a class="btn btn-sm btn-info" href="{{route('admin.utility-stats.reports.download',$report->id)}}">Download PDF</a>
-      <form method="POST" action="{{route('admin.utility-stats.reports.delete',$report->id)}}" onsubmit="return confirm('Delete this saved PDF? Original electricity and expense records will remain.');">@csrf @method('DELETE')<button type="submit" class="btn btn-sm btn-danger">Delete</button></form>
+      <form method="POST" action="{{route('admin.utility-stats.reports.delete',$report->id)}}" data-confirm="{{ $report->scope === 'owner' ? 'Permanently delete this saved report and all diesel purchases, receipts, and owner miscellaneous expenses in its date range? Future reports for these dates will no longer include them.' : ($report->scope === 'apartment' ? 'Permanently delete this report and all miscellaneous expenses for this apartment in its date range? Future reports for these dates will no longer include them.' : 'Permanently delete this saved report? Source records will remain.') }}" onsubmit="return confirm(this.dataset.confirm);">@csrf @method('DELETE')<button type="submit" class="btn btn-sm btn-danger">Delete</button></form>
      </div></td></tr>
     @empty
      <tr><td colspan="8" class="text-center ur-muted" style="padding:30px">No reports found. Select <strong>Create Report</strong> to generate and save your first PDF.</td></tr>

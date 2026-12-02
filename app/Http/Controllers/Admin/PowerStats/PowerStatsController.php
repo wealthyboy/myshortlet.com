@@ -97,11 +97,35 @@ class PowerStatsController extends Controller
 
     public function deleteReport($id)
     {
-        $report = DB::table('power_saved_reports')->where('id', $id)->first();
-        if (!$report) abort(404);
-        DB::table('power_saved_reports')->where('id', $id)->delete();
-        Storage::disk('local')->delete($report->file_path);
-        return redirect()->route('admin.utility-stats.index')->with('success', 'Saved report deleted. Source transactions and expenses were not changed.');
+        [$paths, $dieselCount, $miscCount] = DB::transaction(function () use ($id) {
+            $report = DB::table('power_saved_reports')->lockForUpdate()->find($id);
+            abort_unless($report, 404);
+            $paths = [$report->file_path];
+            $dieselCount = 0;
+            $miscCount = 0;
+            if ($report->scope === 'owner') {
+                $range = [$report->start_date, $report->end_date];
+                DB::table('power_diesel_purchases')->whereBetween('purchase_date', $range)
+                    ->lockForUpdate()->chunkById(200, function ($purchases) use (&$paths, &$dieselCount) {
+                        foreach ($purchases as $purchase) {
+                            if ($purchase->receipt_path) $paths[] = $purchase->receipt_path;
+                            // Deployments with multiple attachments store the additional paths separately.
+                            foreach (json_decode($purchase->receipt_attachments ?? '[]', true) ?? [] as $receipt) {
+                                if (!empty($receipt['path'])) $paths[] = $receipt['path'];
+                            }
+                        }
+                        $dieselCount += DB::table('power_diesel_purchases')->whereIn('id', $purchases->pluck('id'))->delete();
+                    });
+                $miscCount = DB::table('power_miscellaneous_expenses')->whereBetween('expense_date', $range)->delete();
+            } elseif ($report->scope === 'apartment') {
+                $miscCount = ApartmentMiscellaneousExpenses::deleteForReport($report);
+            }
+            DB::table('power_saved_reports')->where('id', $id)->delete();
+            return [array_values(array_unique($paths)), $dieselCount, $miscCount];
+        });
+        Storage::disk('local')->delete($paths);
+        return redirect()->route('admin.utility-stats.index')
+            ->with('success', "Saved report deleted. Diesel purchases removed: {$dieselCount}. Miscellaneous expenses removed: {$miscCount}.");
     }
 
     private function scope(Request $request)
