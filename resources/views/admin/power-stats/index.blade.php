@@ -4,7 +4,7 @@
 .utility-stats{padding:24px 28px 44px}.utility-stats .card{background:#fff;border:1px solid #e4e8ed;border-radius:10px;margin-bottom:20px;box-shadow:0 2px 8px rgba(0,0,0,.03)}.utility-stats .card-body{padding:24px!important}.utility-stats .us-flex{display:flex;flex-wrap:wrap;gap:12px;align-items:end}.utility-stats label{font-weight:600;display:block;margin:0}.utility-stats .form-control{height:40px;border-radius:5px;padding:8px 10px}.utility-stats .us-field{min-width:155px;flex:1}.utility-stats .us-field label{margin-bottom:5px}.utility-stats .btn{min-height:39px;padding:9px 16px;font-weight:600;border-radius:5px}.utility-stats .us-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}.utility-stats .us-stat{padding:20px;border:1px solid #e4e8ed;border-radius:9px;background:#fff}.utility-stats .us-stat strong{font-size:25px;display:block;margin-top:8px}.utility-stats .us-table{overflow-x:auto}.utility-stats .table th,.utility-stats .table td{padding:11px 13px!important;vertical-align:middle}.utility-stats .table th{background:#f3f5f8}.utility-stats h4{font-weight:700;margin:0 0 17px}.utility-stats .us-drop{border:2px dashed #bfc8d4;border-radius:8px;padding:18px;background:#fafbfc}.utility-stats .us-muted{color:#677381}.utility-stats .us-actions{display:flex;flex-wrap:wrap;gap:9px}.utility-stats .us-misc-row{display:flex;gap:10px;align-items:end;margin-bottom:10px}.utility-stats .us-misc-row .us-field{flex:1}.utility-stats .us-misc-row .us-amount{max-width:220px}@media(max-width:850px){.utility-stats{padding:14px}.utility-stats .us-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.utility-stats .us-misc-row{flex-wrap:wrap}}@media(max-width:450px){.utility-stats .us-stats{grid-template-columns:1fr}}
 </style>
 <div class="container-fluid utility-stats">
-<h3 style="font-weight:700;margin:0 0 5px">Utility Stats</h3><p class="us-muted">Electricity purchases and owner operating expenses. {{number_format($allCount)}} transactions stored across all dates.</p>
+<h3 style="font-weight:700;margin:0 0 5px">Create Utility Report</h3><p><a href="{{route('admin.utility-stats.index')}}" class="btn btn-default">← Back to Reports Index</a></p><p class="us-muted">Electricity purchases and owner operating expenses. {{number_format($allCount)}} transactions stored across all dates.</p>
 @if(session('success'))<div class="alert alert-success">{{session('success')}}</div>@endif
 @if($errors->any())<div class="alert alert-danger">{{implode(' ', $errors->all())}}</div>@endif
 @if($scope === 'owner')
@@ -32,7 +32,7 @@
 @endif
 <div class="card"><div class="card-body">
 <h4>Report filters</h4>
-<form id="us-filter" method="GET" action="{{route('admin.utility-stats.index')}}" class="us-flex">
+<form id="us-filter" method="GET" action="{{route('admin.utility-stats.create')}}" class="us-flex">
 <div class="us-field"><label>Month</label><input class="form-control" type="month" name="month" id="us-month" value="{{$month}}"></div>
 <div class="us-field"><label>From</label><input class="form-control" type="date" name="start_date" id="us-from" value="{{$start}}" required></div>
 <div class="us-field"><label>To</label><input class="form-control" type="date" name="end_date" id="us-to" value="{{$end}}" required></div>
@@ -42,7 +42,7 @@
 </form>
 <div class="us-actions" style="margin-top:15px">
 <a id="us-csv" class="btn btn-info" href="{{route('admin.utility-stats.csv',request()->query())}}">Export CSV</a>
-<a id="us-pdf" class="btn btn-info" href="{{route('admin.utility-stats.pdf',request()->query())}}">Generate PDF</a>
+<button id="us-pdf" class="btn btn-primary" type="button">Generate &amp; Save PDF</button>
 <form action="{{route('admin.utility-stats.refresh')}}" method="POST" id="us-refresh">@csrf<button class="btn btn-warning" type="submit">Refresh All Transactions</button></form>
 </div><p class="us-muted" style="margin:13px 0 0"><small>Last portal sync: {{$sync ? $sync->status.' — '.$sync->started_at.' — '.$sync->message : 'Not run'}}.</small></p>
 </div></div>
@@ -77,7 +77,14 @@ var month=document.getElementById('us-month'),from=document.getElementById('us-f
 month.addEventListener('change',function(){if(!/^\d{4}-\d{2}$/.test(month.value))return;var a=month.value.split('-'),last=new Date(Number(a[0]),Number(a[1]),0).getDate();from.value=month.value+'-01';to.value=month.value+'-'+String(last).padStart(2,'0');});
 function toggle(){unitWrap.style.display=scope.value==='apartment'?'':'none';unit.required=scope.value==='apartment';}scope.addEventListener('change',toggle);toggle();
 function exportUrl(base){var p=new URLSearchParams(new FormData(document.getElementById('us-filter')));return base.split('?')[0]+'?'+p.toString();}
-['csv','pdf'].forEach(function(type){var a=document.getElementById('us-'+type);a.addEventListener('click',function(){a.href=exportUrl(a.href);});});
+var csvLink=document.getElementById('us-csv');csvLink.addEventListener('click',function(){csvLink.href=exportUrl(csvLink.href);});
+document.getElementById('us-pdf').addEventListener('click',function(){
+ var f=document.getElementById('us-filter'),data=new FormData(f);
+ var form=document.createElement('form');form.method='POST';form.action=@json(route('admin.utility-stats.reports.store'));
+ var token=document.createElement('input');token.type='hidden';token.name='_token';token.value=@json(csrf_token());form.appendChild(token);
+ data.forEach(function(value,key){var field=document.createElement('input');field.type='hidden';field.name=key;field.value=value;form.appendChild(field);});
+ document.body.appendChild(form);form.submit();
+});
 document.getElementById('us-refresh').addEventListener('submit',function(){var b=this.querySelector('button');b.disabled=true;b.textContent='Refreshing…';});
 var container=document.getElementById('us-misc-items'),add=document.getElementById('us-add-misc');if(add){add.addEventListener('click',function(){var i=container.children.length;if(i>=100)return;var row=document.createElement('div');row.className='us-misc-row';row.innerHTML='<div class="us-field"><label>Miscellaneous '+(i+1)+'</label><input class="form-control" name="items['+i+'][description]" placeholder="Description" required maxlength="255"></div><div class="us-field"><label>Category</label><select class="form-control" name="items['+i+'][category]"><option value="other">Other miscellaneous</option><option value="generator_maintenance">Generator servicing &amp; maintenance</option><option value="repair_maintenance">Repair &amp; maintenance</option></select></div><div class="us-field us-amount"><label>Amount ₦ *</label><input class="form-control" type="number" name="items['+i+'][amount]" min="0.01" step="0.01" required></div><button type="button" class="btn btn-default us-remove-misc">Remove</button>';container.appendChild(row);});container.addEventListener('click',function(e){if(!e.target.classList.contains('us-remove-misc'))return;e.target.closest('.us-misc-row').remove();Array.prototype.forEach.call(container.children,function(row,i){row.querySelector('label').textContent='Miscellaneous '+(i+1);row.querySelector('[name$="[description]"]').name='items['+i+'][description]';row.querySelector('[name$="[amount]"]').name='items['+i+'][amount]';row.querySelector('[name$="[category]"]').name='items['+i+'][category]';});});}
 var drop=document.querySelector('.us-drop'),receipt=document.getElementById('us-receipt');if(drop&&receipt){drop.addEventListener('dragover',function(e){e.preventDefault();drop.style.background='#edf5ff';});drop.addEventListener('dragleave',function(){drop.style.background='';});drop.addEventListener('drop',function(e){e.preventDefault();drop.style.background='';if(e.dataTransfer.files.length){try{receipt.files=e.dataTransfer.files;}catch(err){}}});}

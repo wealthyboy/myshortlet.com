@@ -7,9 +7,98 @@ use App\Support\UtilityStats;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 
 class PowerStatsController extends Controller
 {
+
+    public function reports(Request $request)
+    {
+        $filters = $request->validate([
+            'scope' => 'nullable|in:owner,all_apartments,apartment',
+            'unit' => 'nullable|string|max:100',
+            'start_date' => 'nullable|date',
+            'end_date' => 'nullable|date|after_or_equal:start_date',
+            'q' => 'nullable|string|max:100',
+        ]);
+        $query = DB::table('power_saved_reports');
+        if (!empty($filters['scope'])) $query->where('scope', $filters['scope']);
+        if (!empty($filters['unit'])) $query->where('unit', $filters['unit']);
+        if (!empty($filters['start_date'])) $query->whereDate('end_date', '>=', $filters['start_date']);
+        if (!empty($filters['end_date'])) $query->whereDate('start_date', '<=', $filters['end_date']);
+        if (!empty($filters['q'])) {
+            $q = $filters['q'];
+            $query->where(function ($sub) use ($q) {
+                $sub->where('title', 'like', '%'.$q.'%')
+                    ->orWhere('unit', 'like', '%'.$q.'%');
+            });
+        }
+        $reports = $query->orderByDesc('created_at')->orderByDesc('id')->paginate(20)->appends($request->query());
+        $stats = DB::table('power_saved_reports')->selectRaw("COUNT(*) as total, SUM(CASE WHEN scope = 'owner' THEN 1 ELSE 0 END) as owners, SUM(CASE WHEN scope = 'apartment' THEN 1 ELSE 0 END) as apartments, SUM(CASE WHEN scope = 'all_apartments' THEN 1 ELSE 0 END) as all_apartments")->first();
+        return view('admin.power-stats.reports', compact('reports', 'stats'));
+    }
+
+    public function saveReport(Request $request)
+    {
+        $request->validate([
+            'scope' => 'required|in:owner,all_apartments,apartment',
+            'unit' => 'nullable|string|max:100',
+            'month' => 'nullable|date_format:Y-m',
+            'start_date' => 'required|date',
+            'end_date' => 'required|date|after_or_equal:start_date',
+        ]);
+        list($month, $start, $end) = UtilityStats::range($request);
+        list($scope, $unit) = $this->scope($request);
+        $rows = UtilityStats::transactions($start,$end,$scope,$unit)->orderBy('external_label')->orderBy('token_date')->get();
+        $dieselRows = $scope === 'owner' ? DB::table('power_diesel_purchases')->whereBetween('purchase_date',[$start,$end])->orderBy('purchase_date')->get() : collect();
+        $miscRows = $scope === 'owner' ? DB::table('power_miscellaneous_expenses')->whereBetween('expense_date',[$start,$end])->orderBy('expense_date')->get() : collect();
+        $billRows = $scope === 'owner' ? DB::table('power_utility_bills')->whereBetween('bill_date',[$start,$end])->orderBy('bill_date')->get() : collect();
+
+        $pdf = app('dompdf.wrapper')->loadView('admin.power-stats.pdf', compact('start','end','scope','unit','rows','dieselRows','miscRows','billRows'))->setPaper('a4','landscape')->output();
+        $path = 'utility-stats/generated/'.Str::uuid().'.pdf';
+        Storage::disk('local')->put($path, $pdf);
+        $title = $scope === 'owner' ? "Owner's Report" : ($scope === 'all_apartments' ? 'All Apartments' : UtilityStats::display($unit));
+        try {
+            DB::table('power_saved_reports')->insert([
+                'title' => $title,
+                'scope' => $scope,
+                'unit' => $scope === 'apartment' ? $unit : null,
+                'start_date' => $start,
+                'end_date' => $end,
+                'transaction_count' => $rows->count(),
+                'electricity_vended' => $rows->sum('amount'),
+                'electricity_cost' => $rows->sum('cost'),
+                'diesel_total' => $dieselRows->sum('total_cost'),
+                'misc_total' => $miscRows->sum('amount'),
+                'bill_total' => $billRows->sum('amount'),
+                'file_path' => $path,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+        } catch (\Throwable $e) {
+            Storage::disk('local')->delete($path);
+            throw $e;
+        }
+        return redirect()->route('admin.utility-stats.index')->with('success', 'Report generated and saved. Download it from the report list.');
+    }
+
+    public function downloadReport($id)
+    {
+        $report = DB::table('power_saved_reports')->where('id', $id)->first();
+        if (!$report || !Storage::disk('local')->exists($report->file_path)) abort(404);
+        $name = 'utility-stats-'.$report->scope.'-'.$report->start_date.'-to-'.$report->end_date.'-'.$report->id.'.pdf';
+        return Storage::disk('local')->download($report->file_path, $name);
+    }
+
+    public function deleteReport($id)
+    {
+        $report = DB::table('power_saved_reports')->where('id', $id)->first();
+        if (!$report) abort(404);
+        DB::table('power_saved_reports')->where('id', $id)->delete();
+        Storage::disk('local')->delete($report->file_path);
+        return redirect()->route('admin.utility-stats.index')->with('success', 'Saved report deleted. Source transactions and expenses were not changed.');
+    }
+
     private function scope(Request $request)
     {
         $scope = $request->input('scope', 'owner');

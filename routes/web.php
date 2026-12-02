@@ -52,7 +52,11 @@ Route::get('invoices/{invoice}/pay', 'InvoicePaymentController@show')
 
 Route::group(['middleware' => 'admin', 'prefix' => 'admin'], function () {
     // UTILITY-STATS-UPGRADE-20261202 — new URL; old power-stats routes retained.
-    Route::get('utility-stats', 'Admin\PowerStats\PowerStatsController@index')->name('admin.utility-stats.index');
+    Route::get('utility-stats', 'Admin\\PowerStats\\PowerStatsController@reports')->name('admin.utility-stats.index');
+    Route::get('utility-stats/create', 'Admin\\PowerStats\\PowerStatsController@index')->name('admin.utility-stats.create');
+    Route::post('utility-stats/reports', 'Admin\\PowerStats\\PowerStatsController@saveReport')->name('admin.utility-stats.reports.store');
+    Route::get('utility-stats/reports/{id}/download', 'Admin\\PowerStats\\PowerStatsController@downloadReport')->where('id','[0-9]+')->name('admin.utility-stats.reports.download');
+    Route::delete('utility-stats/reports/{id}', 'Admin\\PowerStats\\PowerStatsController@deleteReport')->where('id','[0-9]+')->name('admin.utility-stats.reports.delete');
     Route::post('utility-stats/refresh', 'Admin\PowerStats\PowerStatsController@sync')->middleware('throttle:2,10')->name('admin.utility-stats.refresh');
     Route::post('utility-stats/electricity-bill', 'Admin\PowerStats\PowerStatsController@utilityBill')->name('admin.utility-stats.electricity-bill');
     Route::post('utility-stats/diesel', 'Admin\PowerStats\PowerStatsController@diesel')->name('admin.utility-stats.diesel');
