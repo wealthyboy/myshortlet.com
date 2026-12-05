@@ -7,6 +7,7 @@ use App\Models\ServiceChargeTransaction;
 use App\Services\PowerStats\ServiceChargeImporter;
 use App\Support\ApartmentMiscellaneousExpenses;
 use App\Support\UtilityStats;
+use App\Support\ServiceChargeBalance;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -42,6 +43,14 @@ class ServiceChargeController extends Controller
         $breakdown = (clone $query)->selectRaw('apartment_key, COUNT(*) as transaction_count, SUM(debit) as billed, SUM(credit) as paid')
             ->groupBy('apartment_key')->orderBy('apartment_key')->get();
         $summary = $this->totals($breakdown->sum('billed'), $breakdown->sum('paid'), $breakdown->sum('transaction_count'));
+        $balances = ServiceChargeBalance::byApartment($data['unit']);
+        $summary['balance'] = round($balances->sum('balance'), 2);
+        $periodBreakdown = $breakdown->keyBy('apartment_key');
+        $breakdown = $balances->map(function ($balance, $key) use ($periodBreakdown) {
+            $row = $periodBreakdown->get($key, (object) ['apartment_key'=>$key, 'transaction_count'=>0, 'billed'=>0, 'paid'=>0]);
+            $row->balance = $balance->balance;
+            return $row;
+        })->values();
         $rows = $query->orderByDesc('tstamp')->orderByDesc('id')->paginate(30)->appends($request->query());
         unset($data['query']);
         $data['apartmentExpenses'] = ApartmentMiscellaneousExpenses::forReport($data['scope'], $data['unit'], $data['start'], $data['end']);
@@ -55,10 +64,13 @@ class ServiceChargeController extends Controller
         $rows = $data['query']->orderBy('apartment_key')->orderBy('tstamp')->orderBy('id')->get();
         unset($data['query']);
         $summary = $this->totals($rows->sum('debit'), $rows->sum('credit'), $rows->count());
-        $groups = $rows->groupBy('apartment_key');
+        $balances = ServiceChargeBalance::byApartment($data['unit']);
+        $summary['balance'] = round($balances->sum('balance'), 2);
+        $periodGroups = $rows->groupBy('apartment_key');
+        $groups = $balances->map(function ($balance, $key) use ($periodGroups) { return $periodGroups->get($key, collect()); });
         $title = $data['scope'] === 'apartment' ? UtilityStats::display($data['unit']) : 'All Apartments';
         $data['apartmentExpenses'] = ApartmentMiscellaneousExpenses::forReport($data['scope'], $data['unit'], $data['start'], $data['end']);
-        $pdf = app('dompdf.wrapper')->loadView('admin.service-charge.pdf', $data + compact('rows', 'summary', 'groups', 'title'))->setPaper('a4', 'landscape')->output();
+        $pdf = app('dompdf.wrapper')->loadView('admin.service-charge.pdf', $data + compact('rows', 'summary', 'groups', 'title', 'balances'))->setPaper('a4', 'landscape')->output();
         $path = 'service-charge/generated/'.Str::uuid().'.pdf';
         abort_unless(Storage::disk('local')->put($path, $pdf), 500, 'Unable to save report PDF.');
         try {
@@ -67,6 +79,7 @@ class ServiceChargeController extends Controller
                 'start_date' => $data['start'], 'end_date' => $data['end'],
                 'transaction_count' => $summary['count'], 'total_billed' => $summary['billed'],
                 'payments_received' => $summary['paid'], 'net_movement' => $summary['net'],
+                'outstanding_balance' => $summary['balance'],
                 'file_path' => $path, 'created_at' => now(), 'updated_at' => now(),
             ]);
         } catch (Throwable $error) {

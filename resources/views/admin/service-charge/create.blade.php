@@ -42,12 +42,12 @@
         </div>
     </section>
 @endif
-<div class="us-stats" style="margin-bottom:20px"><div class="us-stat">Transactions<strong>{{number_format($summary['count'])}}</strong></div><div class="us-stat">Total Billed<strong>₦{{number_format($summary['billed'],2)}}</strong></div><div class="us-stat">Payments Received<strong>₦{{number_format($summary['paid'],2)}}</strong></div><div class="us-stat">Net Movement<strong class="{{$summary['net'] > 0 ? 'text-success' : ($summary['net'] < 0 ? 'text-danger' : '')}}">₦{{number_format($summary['net'],2)}}</strong></div></div>
-<p class="us-muted">Net movement is payments received minus amounts billed during this period, not the outstanding balance. Apply filters before generating the PDF.</p>
+<div class="us-stats" style="margin-bottom:20px"><div class="us-stat">Transactions<strong>{{number_format($summary['count'])}}</strong></div><div class="us-stat">Total Billed<strong>₦{{number_format($summary['billed'],2)}}</strong></div><div class="us-stat">Payments Received<strong>₦{{number_format($summary['paid'],2)}}</strong></div><div class="us-stat">Balance<strong class="{{$summary['balance'] > 0 ? 'text-danger' : ($summary['balance'] < 0 ? 'text-success' : '')}}">₦{{number_format($summary['balance'],2)}}</strong></div></div>
+<p class="us-muted">Balance includes all synced service charge charges and payments, regardless of the selected dates. Positive amounts are owed; negative amounts are credit. Billed, paid and detailed transactions cover the selected period.</p>
 @if($scope === 'all_apartments')
-<div class="card"><div class="card-body"><h4>By apartment</h4><div class="us-table"><table class="table table-striped"><thead><tr><th>Apartment / account</th><th>Transactions</th><th>Total Billed</th><th>Payments Received</th><th>Net Movement</th></tr></thead>
+<div class="card"><div class="card-body"><h4>By apartment</h4><div class="us-table"><table class="table table-striped"><thead><tr><th>Apartment / account</th><th>Transactions</th><th>Total Billed</th><th>Payments Received</th><th>Balance</th></tr></thead>
 <tbody>@forelse($breakdown as $row)
-<tr><td>{{\App\Support\UtilityStats::display($row->apartment_key)}}</td><td>{{$row->transaction_count}}</td><td>₦{{number_format($row->billed,2)}}</td><td>₦{{number_format($row->paid,2)}}</td><td>₦{{number_format($row->paid - $row->billed,2)}}</td></tr>
+<tr><td>{{\App\Support\UtilityStats::display($row->apartment_key)}}</td><td>{{$row->transaction_count}}</td><td>₦{{number_format($row->billed,2)}}</td><td>₦{{number_format($row->paid,2)}}</td><td>₦{{number_format($row->balance,2)}}</td></tr>
 @empty<tr><td colspan="5">No transactions for the selected period.</td></tr>@endforelse</tbody></table></div></div></div>
 @endif
 <div class="card"><div class="card-body"><h4>Detailed transactions</h4><div class="us-table">@include('admin.service-charge.transaction-table')</div>{{$rows->links()}}</div></div>

@@ -7,15 +7,15 @@ body{font-family:DejaVu Sans,sans-serif;font-size:9px;color:#1c2934} .summary-ca
 <p>Reporting period: {{$start}} to {{$end}}. All amounts in NGN.</p>
 <h2>Summary</h2>
 <div class="report-section">
-@foreach(['billed'=>'Total Billed','paid'=>'Payments Received','net'=>'Net Movement'] as $key=>$label)
+@foreach(['billed'=>'Total Billed','paid'=>'Payments Received','balance'=>'Balance'] as $key=>$label)
 <div class="summary-card"><div class="summary-label">{{$label}}</div><div class="summary-value">₦{{number_format($summary[$key],2)}}</div></div>
 @endforeach
 <div class="summary-card"><div class="summary-label">Transactions</div><div class="summary-value">{{number_format($summary['count'])}}</div></div>
-<p>Net movement is payments received minus amounts billed in the period. It is not an outstanding balance.</p>
+<p>Balance includes all synced charges and payments as at report generation, regardless of the reporting period. Positive amounts are owed; negative amounts are credit. Billed, paid and transaction details cover the selected period.</p>
 </div>
 @if($scope === 'all_apartments')
-<h2>Apartment breakdown</h2><table><thead><tr><th>Apartment / account</th><th>Transactions</th><th>Total Billed</th><th>Payments Received</th><th>Net Movement</th></tr></thead>
-<tbody>@forelse($groups as $key=>$items)<tr><td>{{\App\Support\UtilityStats::display($key)}}</td><td>{{$items->count()}}</td><td>₦{{number_format($items->sum('debit'),2)}}</td><td>₦{{number_format($items->sum('credit'),2)}}</td><td>₦{{number_format($items->sum('credit')-$items->sum('debit'),2)}}</td></tr>
+<h2>Apartment breakdown</h2><table><thead><tr><th>Apartment / account</th><th>Transactions</th><th>Total Billed</th><th>Payments Received</th><th>Balance</th></tr></thead>
+<tbody>@forelse($groups as $key=>$items)<tr><td>{{\App\Support\UtilityStats::display($key)}}</td><td>{{$items->count()}}</td><td>₦{{number_format($items->sum('debit'),2)}}</td><td>₦{{number_format($items->sum('credit'),2)}}</td><td>₦{{number_format($balances[$key]->balance,2)}}</td></tr>
 @empty<tr><td colspan="5">No transactions for the selected period.</td></tr>@endforelse</tbody></table>
 @endif
 <h2>Detailed transactions</h2>

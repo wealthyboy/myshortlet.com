@@ -56,14 +56,14 @@ $otherTotal = $miscRows->filter(fn($m) => !in_array(($m->category ?? 'other'), [
 @if(empty($serviceCharge))
 <p>Service Charge data is unavailable.</p>
 @elseif(!$serviceCharge->transaction_count)
-<p>No synced Service Charge transactions for this apartment in the selected period.</p>
+<p>Service Charge balance: ₦0.00. No synced service charge transactions for this apartment.</p>
 @else
 <table class="owner-summary"><tbody>
-<tr><th>Billed in period</th><td>₦{{ number_format($serviceCharge->billed, 2) }}</td></tr>
-<tr><th>Paid in period</th><td>₦{{ number_format($serviceCharge->paid, 2) }}</td></tr>
-<tr class="subtotal"><td>{{ $serviceCharge->net > 0 ? 'Net owed for period' : ($serviceCharge->net < 0 ? 'Net credit for period' : 'Net balance for period') }}</td><td>₦{{ number_format(abs($serviceCharge->net), 2) }}</td></tr>
+<tr><th>Total service charge billed (all dates)</th><td>₦{{ number_format($serviceCharge->billed, 2) }}</td></tr>
+<tr><th>Total service charge paid (all dates)</th><td>₦{{ number_format($serviceCharge->paid, 2) }}</td></tr>
+<tr class="subtotal"><td>{{ $serviceCharge->net > 0 ? 'Service charge owed' : ($serviceCharge->net < 0 ? 'Service charge credit' : 'Service charge balance') }}</td><td>₦{{ number_format(abs($serviceCharge->net), 2) }}</td></tr>
 </tbody></table>
-<p>Calculated from synced transactions for the report dates only. Prior balances are not included.</p>
+<p>Current balance from all synced service charge transactions as at report generation, including charges and payments outside the electricity report dates.</p>
 @endif
 </div>
 @include('admin.apartment-expenses.pdf')

@@ -319,13 +319,9 @@ class PowerStatsController extends Controller
     {
         if ($scope !== 'apartment' || !Schema::hasTable('service_charge_transactions')) return null;
 
-        $totals = DB::table('service_charge_transactions')
-            ->where('apartment_key', UtilityStats::normalized($unit))
-            ->where('tstamp', '>=', $start.' 00:00:00')
-            ->where('tstamp', '<', Carbon::parse($end)->addDay()->toDateString().' 00:00:00')
-            ->selectRaw('COUNT(*) as transaction_count, COALESCE(SUM(debit), 0) as billed, COALESCE(SUM(credit), 0) as paid')
-            ->first();
-        $totals->net = round($totals->billed - $totals->paid, 2);
+        $totals = \App\Support\ServiceChargeBalance::byApartment($unit)->first();
+        if (!$totals) $totals = (object) ['transaction_count'=>0,'billed'=>0,'paid'=>0,'balance'=>0];
+        $totals->net = $totals->balance;
         return $totals;
     }
 

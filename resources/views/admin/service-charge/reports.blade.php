@@ -21,12 +21,12 @@
 </form></div>
 <div class="ur-panel"><h4 style="font-weight:700;margin-top:0">Generated Reports</h4>
 <div class="ur-scroll" role="region" aria-label="Generated Service Charge reports" tabindex="0"><table class="table table-striped ur-report-table">
-<thead><tr><th>Report</th><th>Reporting period</th><th>Transactions</th><th>Total Billed</th><th>Payments Received</th><th>Net Movement</th><th>Generated</th><th>Actions</th></tr></thead>
+<thead><tr><th>Report</th><th>Reporting period</th><th>Transactions</th><th>Total Billed</th><th>Payments Received</th><th>Balance at generation</th><th>Generated</th><th>Actions</th></tr></thead>
 <tbody>@forelse($reports as $report)
 <tr><td><strong>{{$report->title}}</strong><div class="ur-muted">{{$report->scope === 'apartment' ? 'Individual Apartment' : 'All Apartments'}}</div></td>
 <td class="ur-period">{{$report->start_date}} — {{$report->end_date}}</td><td>{{number_format($report->transaction_count)}}</td>
 <td class="ur-money">₦{{number_format($report->total_billed,2)}}</td><td class="ur-money">₦{{number_format($report->payments_received,2)}}</td>
-<td class="ur-money {{$report->net_movement > 0 ? 'text-success' : ($report->net_movement < 0 ? 'text-danger' : '')}}">₦{{number_format($report->net_movement,2)}}</td>
+<td class="ur-money">@if(isset($report->outstanding_balance))<span class="{{$report->outstanding_balance > 0 ? 'text-danger' : ($report->outstanding_balance < 0 ? 'text-success' : '')}}">₦{{number_format($report->outstanding_balance,2)}}</span>@else<span class="ur-muted">Regenerate report</span>@endif</td>
 <td>{{$report->created_at}}</td><td><div class="ur-actions">
 <a class="btn btn-sm btn-info" href="{{route('admin.service-charge.reports.download',$report->id)}}">Download PDF</a>
 <form method="POST" action="{{route('admin.service-charge.reports.delete',$report->id)}}" data-confirm="{{ $report->scope === 'apartment' ? 'Permanently delete this report and all miscellaneous expenses for this apartment in its date range? Future reports for these dates will no longer include them.' : 'Permanently delete this saved report? Source records will remain.' }}" onsubmit="return confirm(this.dataset.confirm);">@csrf @method('DELETE')<button type="submit" class="btn btn-sm btn-danger">Delete</button></form>

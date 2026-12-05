@@ -32,6 +32,7 @@ class ServiceChargeReportingTest extends TestCase
         require_once database_path('migrations/2026_12_02_210000_create_service_charge_tables.php');
         require_once database_path('migrations/2026_12_02_200000_create_power_saved_reports_table.php');
         (new \CreateServiceChargeTables)->up();
+        (require database_path('migrations/2026_12_05_080000_add_balance_to_service_charge_saved_reports.php'))->up();
         (new \CreatePowerSavedReportsTable)->up();
         (require database_path('migrations/2026_12_02_230000_create_apartment_miscellaneous_expenses_table.php'))->up();
         $this->app->instance(\App\Http\ViewComposer\NavComposer::class, new class {
@@ -204,7 +205,7 @@ class ServiceChargeReportingTest extends TestCase
         $this->getJson($saved->json('purchase.receipt_url'))->assertNotFound();
     }
 
-    public function test_apartment_electricity_pdfs_include_period_service_charge(): void
+    public function test_apartment_electricity_pdfs_include_all_date_service_charge_balance(): void
     {
         $this->prepareElectricityReport();
         $history = [];
@@ -215,6 +216,10 @@ class ServiceChargeReportingTest extends TestCase
             $this->row(4, ['acctid' => 'C2FLOOOR1', 'credit' => '500.00']),
             $this->row(5, ['debit' => '8000.00', 'tstamp' => '2026-02-28 23:59:59']),
         ]]], $history)->import();
+        $capturedBalances = [];
+        \Illuminate\Support\Facades\View::composer('admin.power-stats.pdf', function ($view) use (&$capturedBalances) {
+            $capturedBalances[] = $view->getData()['serviceCharge']->net;
+        });
         $range = ['start_date' => '2026-03-01', 'end_date' => '2026-03-31', 'scope' => 'apartment'];
         $this->post(route('admin.utility-stats.reports.store'), $range + ['unit' => 'AFLOOR1'])
             ->assertRedirect(route('admin.utility-stats.index'));
@@ -222,6 +227,7 @@ class ServiceChargeReportingTest extends TestCase
         $owed = Storage::disk('local')->get($report->file_path);
         $credit = $this->get(route('admin.utility-stats.pdf', $range + ['unit' => 'C2FLOOOR1']))->assertOk()->getContent();
         $empty = $this->get(route('admin.utility-stats.pdf', $range + ['unit' => 'AFLOOR3']))->assertOk()->getContent();
+        $this->assertSame([17249.5, -500.0, 0], $capturedBalances);
         foreach (compact('owed', 'credit', 'empty') as $name => $pdf) {
             $this->assertStringStartsWith('%PDF', $pdf);
             if ($directory = getenv('AVM_TEST_PDF_DIR')) file_put_contents($directory.'/electricity-'.$name.'.pdf', $pdf);
@@ -344,6 +350,33 @@ class ServiceChargeReportingTest extends TestCase
         $indexes = DB::connection()->getDoctrineSchemaManager()->listTableIndexes('apartment_miscellaneous_expenses');
         $this->assertArrayHasKey('apartment_misc_unit_date_idx', $indexes);
         $this->assertDatabaseHas('apartment_miscellaneous_expenses', $expense);
+    }
+
+    public function test_service_charge_balance_ignores_report_dates_and_preserves_period_totals(): void
+    {
+        $this->prepareElectricityReport();
+        $history=[];
+        $this->importer([['total'=>1,'records'=>4,'rows'=>[
+            $this->row(101,['debit'=>'8000.00','tstamp'=>'2026-02-01 00:00:00']),
+            $this->row(102,['debit'=>'1250.00']),
+            $this->row(103,['credit'=>'1000.00','tstamp'=>'2026-04-01 00:00:00']),
+            $this->row(104,['acctid'=>'AFLOOR3','debit'=>'3000.00','tstamp'=>'2026-01-01 00:00:00']),
+        ]]],$history)->import();
+        $range=['start_date'=>'2026-03-01','end_date'=>'2026-03-31'];
+        $_SERVER['REQUEST_URI']='/admin/service-charge/create';
+        $this->get(route('admin.service-charge.create',$range+['scope'=>'apartment','unit'=>'AFLOOR1']))
+            ->assertOk()->assertViewHas('summary',function ($summary) {
+                return $summary['balance'] === 8250.0 && $summary['billed'] === 1250.0 && $summary['paid'] === 0.0;
+            });
+        $this->get(route('admin.service-charge.create',$range))->assertOk()->assertViewHas('breakdown',function ($rows) {
+            $oldOnly=$rows->firstWhere('apartment_key','AFLOOR3');
+            return $oldOnly && $oldOnly->transaction_count === 0 && $oldOnly->balance === 3000.0;
+        });
+        $this->post(route('admin.service-charge.reports.store'),$range+['scope'=>'apartment','unit'=>'AFLOOR1'])->assertRedirect();
+        $report=DB::table('service_charge_saved_reports')->first();
+        $this->assertSame(8250.0,(float)$report->outstanding_balance);
+        $this->assertSame(1250.0,(float)$report->total_billed);
+        if ($directory=getenv('AVM_TEST_PDF_DIR')) file_put_contents($directory.'/service-charge-balance.pdf',Storage::disk('local')->get($report->file_path));
     }
 
     private function prepareElectricityReport(): void
