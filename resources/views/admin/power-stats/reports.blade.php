@@ -7,6 +7,7 @@
  <div class="ur-top">
   <div><h3 style="font-weight:700;margin:0 0 5px">Electricity Report</h3><p class="ur-muted">Saved electricity reports, statistics and downloads</p></div>
   <div class="ur-actions">
+   <a href="{{route('admin.utility-stats.statistics')}}" class="btn btn-default">Monthly Statistics</a>
    <a href="{{route('admin.utility-stats.create')}}" class="btn btn-primary">+ Create Report</a>
    <a href="{{route('admin.utility-stats.create')}}" class="btn btn-default">Refresh Transactions</a>
   </div>

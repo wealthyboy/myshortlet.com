@@ -13,9 +13,20 @@
 .utility-stats .us-receipt-name{display:block;overflow-wrap:anywhere;margin-top:4px}
 </style>
 <div class="container-fluid utility-stats">
-<h3 style="font-weight:700;margin:0 0 5px">Create Utility Report</h3><p><a href="{{route('admin.utility-stats.index')}}" class="btn btn-default">← Back to Reports Index</a></p><p class="us-muted">Electricity purchases and owner operating expenses. {{number_format($allCount)}} transactions stored across all dates.</p>
+@php($statisticsPage = request()->routeIs('admin.utility-stats.statistics'))
+<h3 style="font-weight:700;margin:0 0 5px">{{ $statisticsPage ? 'Electricity Stats' : 'Create Utility Report' }}</h3><p><a href="{{route('admin.utility-stats.index')}}" class="btn btn-default">← Back to Reports Index</a></p><p class="us-muted">Electricity purchases and owner operating expenses. {{number_format($allCount)}} transactions stored across all dates.</p>
 @if(session('success'))<div class="alert alert-success">{{session('success')}}</div>@endif
 @if($errors->any())<div class="alert alert-danger">{{implode(' ', $errors->all())}}</div>@endif
+@if($statisticsPage)
+<div class="card"><div class="card-body">
+<form method="GET" action="{{ route('admin.utility-stats.statistics') }}" class="us-flex">
+<input type="hidden" name="scope" value="owner">
+<div class="us-field"><label for="stats-month">Statistics for month</label><input id="stats-month" class="form-control" type="month" name="month" value="{{ $month }}" required></div>
+<button type="submit" class="btn btn-primary">View month</button>
+<a href="{{ route('admin.utility-stats.index') }}" class="btn btn-default">Saved reports</a>
+</form>
+</div></div>
+@endif
 @if($scope === 'owner')
 <div class="card us-owner-summary"><div class="card-body">
 <h4>{{ \Carbon\Carbon::parse($start)->format('F Y') }} — Owner's Utility Summary</h4>
@@ -41,7 +52,7 @@
 @endif
 <div class="card"><div class="card-body">
 <h4>Report filters</h4>
-<form id="us-filter" method="GET" action="{{route('admin.utility-stats.create')}}" class="us-flex">
+<form id="us-filter" method="GET" action="{{route($statisticsPage ? 'admin.utility-stats.statistics' : 'admin.utility-stats.create')}}" class="us-flex">
 <div class="us-field"><label>Month</label><input class="form-control" type="month" name="month" id="us-month" value="{{$month}}"></div>
 <div class="us-field"><label>From</label><input class="form-control" type="date" name="start_date" id="us-from" value="{{$start}}" required></div>
 <div class="us-field"><label>To</label><input class="form-control" type="date" name="end_date" id="us-to" value="{{$end}}" required></div>
