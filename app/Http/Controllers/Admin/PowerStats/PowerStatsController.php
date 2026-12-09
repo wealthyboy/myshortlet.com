@@ -207,7 +207,7 @@ class PowerStatsController extends Controller
             'report_start_date' => 'required|date_format:Y-m-d',
             'report_end_date' => 'required|date_format:Y-m-d|after_or_equal:report_start_date',
         ]) : [];
-        DB::table('power_utility_bills')->insert($data + ['created_at'=>now(),'updated_at'=>now()]);
+        $billId = DB::table('power_utility_bills')->insertGetId($data + ['created_at'=>now(),'updated_at'=>now()]);
         if ($request->expectsJson()) {
             $start = $period['report_start_date'];
             $end = $period['report_end_date'];
@@ -220,11 +220,35 @@ class PowerStatsController extends Controller
             return response()->json([
                 'message' => 'Electricity bill saved.',
                 'in_period' => $data['bill_date'] >= $start && $data['bill_date'] <= $end,
-                'bill' => $data,
+                'bill' => $data + ['id' => $billId, 'delete_url' => route('admin.utility-stats.electricity-bill.delete', $billId)],
                 'totals' => compact('bill', 'diesel', 'misc', 'expenditure', 'balance'),
             ], 201);
         }
         return back()->with('success','Electricity bill saved.');
+    }
+
+    public function deleteUtilityBill(Request $request, $id)
+    {
+        $period = $request->validate([
+            'report_start_date' => 'required|date_format:Y-m-d',
+            'report_end_date' => 'required|date_format:Y-m-d|after_or_equal:report_start_date',
+        ]);
+        $deleted = DB::table('power_utility_bills')->where('id', $id)->delete();
+        abort_unless($deleted, 404, 'Electricity bill not found.');
+
+        $start = $period['report_start_date'];
+        $end = $period['report_end_date'];
+        $range = [$start, $end];
+        $bill = (float) DB::table('power_utility_bills')->whereBetween('bill_date', $range)->sum('amount');
+        $diesel = (float) DB::table('power_diesel_purchases')->whereBetween('purchase_date', $range)->sum('total_cost');
+        $misc = (float) DB::table('power_miscellaneous_expenses')->whereBetween('expense_date', $range)->sum('amount');
+        $expenditure = $bill + $diesel + $misc;
+        $balance = (float) UtilityStats::transactions($start, $end, 'owner', null)->sum('amount') - $expenditure;
+
+        return response()->json([
+            'message' => 'Electricity bill deleted.',
+            'totals' => compact('bill', 'diesel', 'misc', 'expenditure', 'balance'),
+        ]);
     }
 
     public function diesel(Request $request)

@@ -67,6 +67,7 @@ Route::group(['middleware' => 'admin', 'prefix' => 'admin'], function () {
     Route::delete('utility-stats/reports/{id}', 'Admin\\PowerStats\\PowerStatsController@deleteReport')->where('id','[0-9]+')->name('admin.utility-stats.reports.delete');
     Route::post('utility-stats/refresh', 'Admin\PowerStats\PowerStatsController@sync')->middleware('throttle:2,10')->name('admin.utility-stats.refresh');
     Route::post('utility-stats/electricity-bill', 'Admin\PowerStats\PowerStatsController@utilityBill')->name('admin.utility-stats.electricity-bill');
+    Route::delete('utility-stats/electricity-bill/{id}', 'Admin\PowerStats\PowerStatsController@deleteUtilityBill')->where('id','[0-9]+')->name('admin.utility-stats.electricity-bill.delete');
     Route::post('utility-stats/diesel', 'Admin\PowerStats\PowerStatsController@diesel')->name('admin.utility-stats.diesel');
     Route::get('utility-stats/diesel/{id}/receipt', 'Admin\PowerStats\PowerStatsController@receipt')->where('id','[0-9]+')->name('admin.utility-stats.receipt');
     Route::post('utility-stats/miscellaneous', 'Admin\PowerStats\PowerStatsController@miscellaneous')->name('admin.utility-stats.miscellaneous');

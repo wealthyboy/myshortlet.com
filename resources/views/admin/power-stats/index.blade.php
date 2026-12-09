@@ -78,9 +78,9 @@
 <div class="us-field"><label>Bill amount (₦) *</label><input type="number" name="amount" min="0" step="0.01" class="form-control" required></div>
 <div class="us-field"><label>Description</label><input name="description" maxlength="255" class="form-control" placeholder="EKEDC electricity bill"></div>
 <button class="btn btn-primary" type="submit">Save Electricity Bill</button></div><p id="us-bill-message" role="status" aria-live="polite"></p></form>
-<div class="us-table" style="margin-top:16px"><table class="table table-striped"><thead><tr><th>Date</th><th>Description</th><th>Amount (₦)</th></tr></thead><tbody id="us-bill-rows">
-@forelse($billRows as $bill)<tr><td>{{$bill->bill_date}}</td><td>{{$bill->description}}</td><td>₦{{number_format($bill->amount,2)}}</td></tr>
-@empty<tr><td colspan="2">No electricity bills for this period</td><td>₦0.00</td></tr>@endforelse
+<div class="us-table" style="margin-top:16px"><table class="table table-striped"><thead><tr><th>Date</th><th>Description</th><th>Amount (₦)</th><th>Actions</th></tr></thead><tbody id="us-bill-rows">
+@forelse($billRows as $bill)<tr data-us-bill-id="{{$bill->id}}"><td>{{$bill->bill_date}}</td><td>{{$bill->description}}</td><td>₦{{number_format($bill->amount,2)}}</td><td><button type="button" class="btn btn-sm btn-danger us-delete-bill" data-bill-id="{{$bill->id}}" data-delete-url="{{route('admin.utility-stats.electricity-bill.delete',$bill->id)}}">Delete</button></td></tr>
+@empty<tr><td colspan="3">No electricity bills for this period</td><td>₦0.00</td></tr>@endforelse
 </tbody></table></div></div></div>
 <div class="card"><div class="card-body"><h4>Diesel Purchases <small class="us-muted">Period total: <span data-us-diesel-total>₦{{number_format($diesel,2)}}</span></small></h4>
 <form data-us-diesel-form action="{{route('admin.utility-stats.diesel')}}" method="POST" enctype="multipart/form-data">@csrf
@@ -136,13 +136,31 @@ if(billForm){billForm.addEventListener('submit',async function(e){
   document.querySelectorAll('[data-us-diesel-expenditure]').forEach(function(el){el.textContent=format(data.totals.expenditure);});
   document.querySelectorAll('[data-us-diesel-balance]').forEach(function(el){var v=Number(data.totals.balance);el.textContent=(v<0?'−':'')+format(Math.abs(v))+' '+(v<0?'(Negative)':v>0?'(Positive)':'(Zero)');el.style.color=v<0?'#c0392b':'#1e824c';});
   var tbody=document.getElementById('us-bill-rows');if(tbody && data.in_period){
-   var row=document.createElement('tr');[data.bill.bill_date,data.bill.description||'',format(data.bill.amount)].forEach(function(value){var cell=document.createElement('td');cell.textContent=value;row.appendChild(cell);});
+   var row=document.createElement('tr');row.dataset.usBillId=data.bill.id;[data.bill.bill_date,data.bill.description||'',format(data.bill.amount)].forEach(function(value){var cell=document.createElement('td');cell.textContent=value;row.appendChild(cell);});var actionCell=document.createElement('td'),deleteButton=document.createElement('button');deleteButton.type='button';deleteButton.className='btn btn-sm btn-danger us-delete-bill';deleteButton.dataset.billId=data.bill.id;deleteButton.dataset.deleteUrl=data.bill.delete_url;deleteButton.textContent='Delete';actionCell.appendChild(deleteButton);row.appendChild(actionCell);
    var empty=tbody.querySelector('tr td[colspan]');if(empty)empty.closest('tr').remove();tbody.prepend(row);
   }
   if(!data.in_period)message.textContent+=' The bill date is outside the selected report period.';
   billForm.reset();
  }catch(err){message.textContent=err.message||'Could not save electricity bill.';}
  finally{button.disabled=false;}
+});}
+var billRows=document.getElementById('us-bill-rows');
+if(billRows){billRows.addEventListener('click',async function(event){
+ var button=event.target.closest('.us-delete-bill');if(!button || !billRows.contains(button))return;
+ if(!confirm('Delete this electricity bill? This action cannot be undone.'))return;
+ var message=document.getElementById('us-bill-message');button.disabled=true;message.textContent='Deleting electricity bill…';
+ try{
+  var formData=new FormData();formData.append('_token',@json(csrf_token()));formData.append('report_start_date',@json($start));formData.append('report_end_date',@json($end));
+  var response=await fetch(button.dataset.deleteUrl,{method:'DELETE',body:formData,headers:{'Accept':'application/json','X-Requested-With':'XMLHttpRequest'},credentials:'same-origin'});
+  var data=await response.json();if(!response.ok)throw new Error(data.message||'Unable to delete electricity bill.');
+  var format=function(value){return '₦'+Number(value||0).toLocaleString('en-NG',{minimumFractionDigits:2,maximumFractionDigits:2});};
+  button.closest('tr').remove();
+  if(!billRows.querySelector('tr')){var empty=document.createElement('tr');empty.innerHTML='<td colspan="3">No electricity bills for this period</td><td>₦0.00</td>';billRows.appendChild(empty);}
+  document.querySelectorAll('[data-us-bill-total]').forEach(function(el){el.textContent=format(data.totals.bill);});
+  document.querySelectorAll('[data-us-diesel-expenditure]').forEach(function(el){el.textContent=format(data.totals.expenditure);});
+  document.querySelectorAll('[data-us-diesel-balance]').forEach(function(el){var value=Number(data.totals.balance);el.textContent=(value<0?'−':'')+format(Math.abs(value))+' '+(value<0?'(Negative)':value>0?'(Positive)':'(Zero)');el.style.color=value<0?'#c0392b':'#1e824c';});
+  message.textContent=data.message||'Electricity bill deleted.';
+ }catch(error){message.textContent=error.message||'Could not delete electricity bill.';button.disabled=false;}
 });}
 var container=document.getElementById('us-misc-items'),add=document.getElementById('us-add-misc');if(add){add.addEventListener('click',function(){var i=container.children.length;if(i>=100)return;var row=document.createElement('div');row.className='us-misc-row';row.innerHTML='<div class="us-field"><label>Miscellaneous '+(i+1)+'</label><input class="form-control" name="items['+i+'][description]" placeholder="Description" required maxlength="255"></div><div class="us-field"><label>Category</label><select class="form-control" name="items['+i+'][category]"><option value="other">Other miscellaneous</option><option value="generator_maintenance">Generator servicing &amp; maintenance</option><option value="repair_maintenance">Repair &amp; maintenance</option></select></div><div class="us-field us-amount"><label>Amount ₦ *</label><input class="form-control" type="number" name="items['+i+'][amount]" min="0.01" step="0.01" required></div><button type="button" class="btn btn-default us-remove-misc">Remove</button>';container.appendChild(row);});container.addEventListener('click',function(e){if(!e.target.classList.contains('us-remove-misc'))return;e.target.closest('.us-misc-row').remove();Array.prototype.forEach.call(container.children,function(row,i){row.querySelector('label').textContent='Miscellaneous '+(i+1);row.querySelector('[name$="[description]"]').name='items['+i+'][description]';row.querySelector('[name$="[amount]"]').name='items['+i+'][amount]';row.querySelector('[name$="[category]"]').name='items['+i+'][category]';});});}
 })();
