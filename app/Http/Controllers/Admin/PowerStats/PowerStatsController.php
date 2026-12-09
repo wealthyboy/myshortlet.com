@@ -11,6 +11,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 class PowerStatsController extends Controller
 {
@@ -38,7 +39,22 @@ class PowerStatsController extends Controller
         }
         $reports = $query->orderByDesc('created_at')->orderByDesc('id')->paginate(20)->appends($request->query());
         $stats = DB::table('power_saved_reports')->selectRaw("COUNT(*) as total, SUM(CASE WHEN scope = 'owner' THEN 1 ELSE 0 END) as owners, SUM(CASE WHEN scope = 'apartment' THEN 1 ELSE 0 END) as apartments, SUM(CASE WHEN scope = 'all_apartments' THEN 1 ELSE 0 END) as all_apartments")->first();
-        return view('admin.power-stats.reports', compact('reports', 'stats'));
+        // The overview uses live source records, not previously saved PDF totals.
+        // Keep the selected month independent of the saved-report search filters.
+        $month = $request->input('month', now()->format('Y-m'));
+        if (!preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', (string) $month)) {
+            $month = now()->format('Y-m');
+        }
+        $periodStart = Carbon::createFromFormat('!Y-m-d', $month.'-01');
+        $start = $periodStart->toDateString();
+        $end = $periodStart->copy()->endOfMonth()->toDateString();
+        $monthlyElectricity = (float) UtilityStats::transactions($start, $end, 'owner')->sum('amount');
+        $monthlyBill = (float) DB::table('power_utility_bills')->whereBetween('bill_date', [$start, $end])->sum('amount');
+        $monthlyDiesel = (float) DB::table('power_diesel_purchases')->whereBetween('purchase_date', [$start, $end])->sum('total_cost');
+        $monthlyMisc = (float) DB::table('power_miscellaneous_expenses')->whereBetween('expense_date', [$start, $end])->sum('amount');
+        $monthlyExpenses = $monthlyBill + $monthlyDiesel + $monthlyMisc;
+        $monthlyBalance = $monthlyElectricity - $monthlyExpenses;
+        return view('admin.power-stats.reports', compact('reports', 'stats', 'month', 'start', 'end', 'monthlyElectricity', 'monthlyBill', 'monthlyDiesel', 'monthlyMisc', 'monthlyExpenses', 'monthlyBalance'));
     }
 
     public function saveReport(Request $request)
@@ -148,6 +164,7 @@ class PowerStatsController extends Controller
         $diesel = $scope === 'owner' ? DB::table('power_diesel_purchases')->whereBetween('purchase_date',[$start,$end])->sum('total_cost') : 0;
         $misc = $scope === 'owner' ? DB::table('power_miscellaneous_expenses')->whereBetween('expense_date',[$start,$end])->sum('amount') : 0;
         $dieselRows = $scope === 'owner' ? DB::table('power_diesel_purchases')->whereBetween('purchase_date',[$start,$end])->orderBy('purchase_date','desc')->get() : collect();
+        foreach ($dieselRows as $purchase) $purchase->receipts = $this->dieselReceiptLinks($purchase);
         $miscRows = $scope === 'owner' ? DB::table('power_miscellaneous_expenses')->whereBetween('expense_date',[$start,$end])->orderBy('expense_date','desc')->get() : collect();
         $electricityBill = $scope === 'owner' ? DB::table('power_utility_bills')->whereBetween('bill_date',[$start,$end])->sum('amount') : 0;
         $billRows = $scope === 'owner' ? DB::table('power_utility_bills')->whereBetween('bill_date',[$start,$end])->orderBy('bill_date','desc')->get() : collect();
@@ -197,20 +214,32 @@ class PowerStatsController extends Controller
             'total_cost'=>'required|numeric|min:0','supplier'=>'nullable|string|max:255',
             'notes'=>'nullable|string|max:2000',
             'receipt'=>'nullable|file|mimes:pdf,jpg,jpeg,png|max:10240',
+            'receipts'=>'nullable|array|max:10',
+            'receipts.*'=>'required|file|mimes:pdf,jpg,jpeg,png|max:10240',
         ]);
         $period = $request->expectsJson() ? $request->validate([
             'report_start_date' => 'required_with:report_end_date|date_format:Y-m-d',
             'report_end_date' => 'required_with:report_start_date|date_format:Y-m-d|after_or_equal:report_start_date',
         ]) : [];
-        unset($data['receipt']);
-        $data['purchase_date'] = Carbon::parse($data['purchase_date'])->toDateString();
-        if ($request->hasFile('receipt')) {
-            $file=$request->file('receipt');
-            $data['receipt_path']=$file->store('utility-stats/diesel-receipts','local');
-            abort_unless($data['receipt_path'], 500, 'Unable to save receipt.');
-            $data['receipt_name']=$file->getClientOriginalName();
+        $files = array_values($data['receipts'] ?? []);
+        if (isset($data['receipt'])) array_unshift($files, $data['receipt']);
+        if (count($files) > 10 || array_sum(array_map(fn ($file) => $file->getSize(), $files)) > 10 * 1024 * 1024) {
+            throw ValidationException::withMessages(['receipts' => 'Select at most 10 receipts, up to 10 MB total.']);
         }
+        unset($data['receipt'], $data['receipts']);
+        $data['purchase_date'] = Carbon::parse($data['purchase_date'])->toDateString();
+        $stored = [];
         try {
+            foreach ($files as $file) {
+                $path = $file->store('utility-stats/diesel-receipts', 'local');
+                abort_unless($path, 500, 'Unable to save receipt.');
+                $stored[] = ['path' => $path, 'name' => $file->getClientOriginalName()];
+            }
+            if ($stored) {
+                $data['receipt_path'] = $stored[0]['path'];
+                $data['receipt_name'] = $stored[0]['name'];
+            }
+            if (count($stored) > 1) $data['receipt_attachments'] = json_encode(array_slice($stored, 1), JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE);
             [$id, $totals] = DB::transaction(function () use ($data, $period) {
                 $id = DB::table('power_diesel_purchases')->insertGetId($data+['created_at'=>now(),'updated_at'=>now()]);
                 if (!$period) return [$id, null];
@@ -224,7 +253,7 @@ class PowerStatsController extends Controller
                 return [$id, compact('diesel', 'expenditure', 'balance')];
             });
         } catch (\Throwable $error) {
-            if (isset($data['receipt_path'])) Storage::disk('local')->delete($data['receipt_path']);
+            if ($stored) Storage::disk('local')->delete(array_column($stored, 'path'));
             throw $error;
         }
         if ($request->expectsJson()) {
@@ -236,6 +265,7 @@ class PowerStatsController extends Controller
                     'id' => $id, 'purchase_date' => $data['purchase_date'], 'litres' => $data['litres'] ?? null,
                     'total_cost' => $data['total_cost'], 'supplier' => $data['supplier'] ?? null,
                     'receipt_url' => isset($data['receipt_path']) ? route('admin.utility-stats.receipt', $id) : null,
+                    'receipts' => $this->dieselReceiptLinks((object) (['id' => $id] + $data)),
                 ],
                 'totals' => $totals,
             ], 201);
@@ -243,11 +273,31 @@ class PowerStatsController extends Controller
         return back()->with('success','Diesel purchase saved.');
     }
 
-    public function receipt($id)
+    private function dieselReceipts($purchase): array
     {
-        $purchase=DB::table('power_diesel_purchases')->where('id',$id)->first();
-        if (!$purchase || !$purchase->receipt_path || !Storage::disk('local')->exists($purchase->receipt_path)) abort(404);
-        return Storage::disk('local')->download($purchase->receipt_path,$purchase->receipt_name ?: 'receipt');
+        if (empty($purchase->receipt_path)) return [];
+        $additional = json_decode($purchase->receipt_attachments ?? '[]', true);
+        return array_merge([['path' => $purchase->receipt_path, 'name' => $purchase->receipt_name ?: 'receipt']], $additional ?? []);
+    }
+
+    private function dieselReceiptLinks($purchase): array
+    {
+        $links = [];
+        foreach ($this->dieselReceipts($purchase) as $index => $file) {
+            $parameters = ['id' => $purchase->id] + ($index ? ['attachment' => $index] : []);
+            $links[] = ['name' => $file['name'], 'url' => route('admin.utility-stats.receipt', $parameters)];
+        }
+        return $links;
+    }
+
+    public function receipt(Request $request, $id)
+    {
+        $index = $request->query('attachment', '0');
+        abort_unless(is_string($index) && preg_match('/^[0-9]$/D', $index), 404);
+        $purchase = DB::table('power_diesel_purchases')->find($id);
+        $file = $this->dieselReceipts($purchase)[(int) $index] ?? null;
+        abort_unless($file && Storage::disk('local')->exists($file['path']), 404);
+        return Storage::disk('local')->download($file['path'], $file['name']);
     }
 
     public function miscellaneous(Request $request)
