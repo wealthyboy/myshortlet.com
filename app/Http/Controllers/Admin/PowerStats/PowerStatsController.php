@@ -203,7 +203,27 @@ class PowerStatsController extends Controller
             'amount' => 'required|numeric|min:0',
             'description' => 'nullable|string|max:255',
         ]);
+        $period = $request->expectsJson() ? $request->validate([
+            'report_start_date' => 'required|date_format:Y-m-d',
+            'report_end_date' => 'required|date_format:Y-m-d|after_or_equal:report_start_date',
+        ]) : [];
         DB::table('power_utility_bills')->insert($data + ['created_at'=>now(),'updated_at'=>now()]);
+        if ($request->expectsJson()) {
+            $start = $period['report_start_date'];
+            $end = $period['report_end_date'];
+            $range = [$start, $end];
+            $bill = (float) DB::table('power_utility_bills')->whereBetween('bill_date', $range)->sum('amount');
+            $diesel = (float) DB::table('power_diesel_purchases')->whereBetween('purchase_date', $range)->sum('total_cost');
+            $misc = (float) DB::table('power_miscellaneous_expenses')->whereBetween('expense_date', $range)->sum('amount');
+            $expenditure = $bill + $diesel + $misc;
+            $balance = (float) UtilityStats::transactions($start, $end, 'owner', null)->sum('amount') - $expenditure;
+            return response()->json([
+                'message' => 'Electricity bill saved.',
+                'in_period' => $data['bill_date'] >= $start && $data['bill_date'] <= $end,
+                'bill' => $data,
+                'totals' => compact('bill', 'diesel', 'misc', 'expenditure', 'balance'),
+            ], 201);
+        }
         return back()->with('success','Electricity bill saved.');
     }
 
