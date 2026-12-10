@@ -43,7 +43,7 @@
             <div class="content-wrap">
                <h3 class="bold text-center">Send Enquiry</h3>
                <p class=" text-center">
-                  info@thecentralavenue.ng
+                  info@avenuemontaigne.ng
                </p>
             </div>
          </div>
