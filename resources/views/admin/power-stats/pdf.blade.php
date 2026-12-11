@@ -1,5 +1,5 @@
 <!DOCTYPE html><html><head><meta charset="utf-8"><style>
-body{font-family:DejaVu Sans,sans-serif;font-size:9px;color:#1c2934} .summary-card{width:24%;display:inline-block;vertical-align:top;border:1px solid #d5dce3;padding:9px 5px;box-sizing:border-box;min-height:63px;margin-right:0.5%} .summary-label{font-size:9px;color:#59636e;margin-bottom:7px} .summary-value{font-size:14px;font-weight:bold;color:#18242d} .owner-summary th{background:#eef2f7;color:#172533;text-align:left} .owner-summary td:last-child{text-align:right} .owner-summary .subtotal td{background:#dce8f4;font-weight:bold} .negative{color:#b42318;font-weight:bold} .positive{color:#13804a;font-weight:bold} .report-section{page-break-inside:avoid}h1{color:#24527a}h2{font-size:14px}table{width:100%;border-collapse:collapse;margin:8px 0 16px}td,th{border:1px solid #ccd6df;padding:5px}th{background:#4478ae;color:white}tr:nth-child(even){background:#edf3f9}.subtotal{font-weight:bold;background:#d9e7f5}
+body{font-family:DejaVu Sans,sans-serif;font-size:11px;color:#1c2934} .summary-card{width:24%;display:inline-block;vertical-align:top;border:1px solid #d5dce3;padding:9px 5px;box-sizing:border-box;min-height:63px;margin-right:0.5%} .summary-label{font-size:11px;color:#59636e;margin-bottom:7px} .summary-value{font-size:16px;font-weight:bold;color:#18242d} .owner-summary th{background:#eef2f7;color:#172533;text-align:left} .owner-summary td:last-child{text-align:right} .owner-summary .subtotal td{background:#dce8f4;font-weight:bold} .negative{color:#b42318;font-weight:bold} .positive{color:#13804a;font-weight:bold} .report-section{page-break-inside:avoid}h1{color:#24527a;font-size:22px}h2{font-size:17px}table{width:100%;border-collapse:collapse;margin:8px 0 16px}td,th{border:1px solid #ccd6df;padding:7px;font-size:10.5px}th{background:#4478ae;color:white}tr:nth-child(even){background:#edf3f9}.subtotal{font-weight:bold;background:#d9e7f5}
 .summary-card{width:22%}thead{display:table-header-group}h2{page-break-after:avoid}
 </style></head><body>
 @include('admin.power-stats.pdf-logo')
@@ -53,18 +53,26 @@ $otherTotal = $miscRows->filter(fn($m) => !in_array(($m->category ?? 'other'), [
 @if($scope === 'apartment')
 <div style="page-break-inside: avoid;">
 <h2>Service Charge</h2>
-@if(empty($serviceCharge))
-<p>Service Charge data is unavailable.</p>
-@elseif(!$serviceCharge->transaction_count)
-<p>Service Charge balance: ₦0.00. No synced service charge transactions for this apartment.</p>
-@else
+@php
+    // Annual service charge schedule supplied by AVM management.
+    $commonAreaAnnual = 3000000;
+    $shortletMonthly = 345000;
+    $commonAreaQuarterly = 750000;
+    $annualExpected = $commonAreaAnnual + ($shortletMonthly * 12);
+    $monthlyEquivalent = ($commonAreaAnnual / 12) + $shortletMonthly;
+@endphp
 <table class="owner-summary"><tbody>
-<tr><th>Total service charge billed (all dates)</th><td>₦{{ number_format($serviceCharge->billed, 2) }}</td></tr>
-<tr><th>Total service charge paid (all dates)</th><td>₦{{ number_format($serviceCharge->paid, 2) }}</td></tr>
-<tr class="subtotal"><td>{{ $serviceCharge->net > 0 ? 'Service charge owed' : ($serviceCharge->net < 0 ? 'Service charge credit' : 'Service charge balance') }}</td><td>₦{{ number_format(abs($serviceCharge->net), 2) }}</td></tr>
-</tbody></table>
-<p>Current balance from all synced service charge transactions as at report generation, including charges and payments outside the electricity report dates.</p>
+<tr><th>Total service charge expected (annual)</th><td>₦{{ number_format($annualExpected, 2) }}</td></tr>
+<tr><th>Common area (annual)</th><td>₦{{ number_format($commonAreaAnnual, 2) }}</td></tr>
+<tr><th>Common area (quarterly payment)</th><td>₦{{ number_format($commonAreaQuarterly, 2) }}</td></tr>
+<tr><th>Shortlet operations (monthly)</th><td>₦{{ number_format($shortletMonthly, 2) }}</td></tr>
+<tr class="subtotal"><td>Monthly service charge equivalent (common area + operations)</td><td>₦{{ number_format($monthlyEquivalent, 2) }}</td></tr>
+@if(!empty($serviceCharge))
+<tr><th>Outstanding service charge balance (synced API)</th><td>₦{{ number_format(abs($serviceCharge->net ?? $serviceCharge->balance ?? 0), 2) }}</td></tr>
 @endif
+</tbody></table>
+<p>Common area is payable quarterly (₦750,000 per quarter); the monthly equivalent of ₦250,000 is for comparison, not an additional monthly payment. Shortlet operations are ₦345,000 per month.</p>
+<p>The outstanding balance is sourced from synced service charge records and may include previous periods. Monthly payments received cannot be inferred from the outstanding balance alone.</p>
 </div>
 @include('admin.apartment-expenses.pdf')
 @endif
@@ -90,7 +98,9 @@ $otherTotal = $miscRows->filter(fn($m) => !in_array(($m->category ?? 'other'), [
 @if($scope === 'owner')
 <h2>Electricity bills</h2><table><thead><tr><th>Date</th><th>Description</th><th>Amount (₦)</th></tr></thead><tbody>
 @forelse($billRows as $b)<tr><td>{{$b->bill_date}}</td><td>{{$b->description}}</td><td>₦{{number_format($b->amount,2)}}</td></tr>@empty<tr><td colspan="2">No electricity bills</td><td>₦0.00</td></tr>@endforelse
-</tbody></table>
+</tbody></table><h2>Diesel purchases</h2><table><thead><tr><th>Date</th><th>Litres</th><th>Cost (₦)</th><th>Supplier</th><th>Notes</th><th>Receipt</th></tr></thead><tbody>
+@forelse($dieselRows as $d)<tr><td>{{ $d->purchase_date }}</td><td>{{ $d->litres }}</td><td>₦{{ number_format($d->total_cost,2) }}</td><td>{{ $d->supplier }}</td><td>{{ $d->notes }}</td><td>{{ $d->receipt_name }}</td></tr>@empty<tr><td colspan="2">No diesel purchases for this period</td><td>₦0.00</td><td colspan="3">—</td></tr>@endforelse
+</tbody></table><p>Diesel total: ₦{{ number_format($dieselRows->sum('total_cost'),2) }}</p>
 <h2>Total power expenditure (electricity bill + diesel + miscellaneous): ₦{{ number_format($billRows->sum('amount')+$dieselRows->sum('total_cost')+$miscRows->sum('amount'),2) }}</h2>
 @endif
 </body></html>
