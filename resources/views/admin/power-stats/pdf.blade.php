@@ -7,7 +7,7 @@ body{font-family:DejaVu Sans,sans-serif;font-size:11px;color:#1c2934} .summary-c
     $reportingPeriod = \App\Support\AdminDate::range($start, $end);
 @endphp
 @include('admin.power-stats.pdf-logo')
-<h1>AVM Utility Stats — {{ $scope === 'owner' ? "Owner's Report" : ($scope === 'all_apartments' ? 'All Apartments' : \App\Support\UtilityStats::display($unit)) }}</h1>
+<h1>AVM Utility Stats — {{ $scope === 'owner' ? "Avenue Montaigne Power Stats - Owner Reports" : ($scope === 'all_apartments' ? 'All Apartments' : \App\Support\UtilityStats::display($unit)) }}</h1>
 <p>Reporting period: {{ $reportingPeriod }}. All amounts in NGN. {{ $scope === 'owner' ? 'Owner expenses included.' : ($scope === 'apartment' ? 'Electricity and Service Charge.' : 'Electricity-only report; diesel and miscellaneous expenses excluded.') }}</p>
 @php
 $vended = $rows->sum('amount');
