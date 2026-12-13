@@ -11,7 +11,7 @@
         <td>{{ $expense->supplier ?? '' }}</td>
     @else
         @if($kind === 'estimated-electricity-bill')
-            <td>{{ \App\Support\UtilityStats::display($expense->unit ?? '') }}</td>
+            <td>{{ (\App\Support\UtilityStats::COMMERCIAL_UNITS[$expense->unit ?? ''] ?? \App\Support\UtilityStats::display($expense->unit ?? '')) }}</td>
         @endif
         <td>{{ $expense->description ?? '' }}</td>
         @if($kind === 'miscellaneous')

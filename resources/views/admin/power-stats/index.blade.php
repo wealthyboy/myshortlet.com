@@ -53,10 +53,6 @@
 @elseif($scope === 'apartment' || $scope === 'all_apartments')
     @include('admin.power-stats.estimated-revenue-summary')
 @endif
-<div class="card" id="electricity-transactions"><div class="card-body">
-    <h4>Electricity Transactions</h4>
-    @include('admin.power-stats.transaction-table')
-</div></div>
 <section class="card" aria-labelledby="us-report-filters"><div class="card-body">
 <h4 id="us-report-filters">Report filters</h4>
 <form id="us-filter" method="GET" action="{{route($statisticsPage ? 'admin.utility-stats.statistics' : 'admin.utility-stats.create')}}" class="us-flex">
@@ -101,7 +97,7 @@
     </dialog>
 @endif
 </div>
-<script defer src="{{ asset('js/admin/avm-utility-report.js') }}"></script>
+<script defer src="{{ asset('js/admin/avm-utility-report.js') }}?v=202612132230"></script>
 @if($scope === 'owner')
     <script defer src="{{ asset('js/admin/avm-utility-expenses.js') }}?v=2"></script>
 @endif

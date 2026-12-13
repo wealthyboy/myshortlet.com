@@ -292,6 +292,7 @@ class PowerStatsController extends Controller
             'bill_date' => 'required|date',
             'amount' => 'required|numeric|min:0',
             'description' => 'nullable|string|max:255',
+            'unit' => 'required|string|in:'.implode(',', array_merge(array_keys(UtilityStats::UNITS), array_keys(UtilityStats::COMMERCIAL_UNITS))),
             'receipts' => UtilityExpenseReceipts::LIST_RULE,
             'receipts.*' => UtilityExpenseReceipts::FILE_RULE,
         ]);

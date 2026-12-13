@@ -8,11 +8,14 @@
                 <div class="us-field"><label for="us-estimated-amount">Estimated amount (₦) *</label><input id="us-estimated-amount" type="number" name="amount" min="0" step="0.01" class="form-control" required></div>
                 <div class="us-field"><label for="us-estimated-description">Description</label><input id="us-estimated-description" name="description" maxlength="255" class="form-control" placeholder="Estimated electricity billing revenue"></div>
             </div>
-            <div class="us-field" style="max-width:350px;margin-top:10px"><label for="us-estimated-unit">Apartment *</label>
+            <div class="us-field" style="max-width:350px;margin-top:10px"><label for="us-estimated-unit">Apartment / Commercial Unit *</label>
                 <select id="us-estimated-unit" name="unit" class="form-control" required>
-                    <option value="">Select apartment</option>
+                    <option value="">Select apartment or commercial unit</option>
                     @foreach(\App\Support\UtilityStats::UNITS as $key => $value)
                         <option value="{{ $key }}">{{ $value[0] }} — {{ $value[1] }}</option>
+                    @endforeach
+                    @foreach(\App\Support\UtilityStats::COMMERCIAL_UNITS as $key => $label)
+                        <option value="{{ $key }}">{{ $label }}</option>
                     @endforeach
                 </select>
             </div>

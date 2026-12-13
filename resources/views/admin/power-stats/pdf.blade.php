@@ -26,7 +26,7 @@ $categoryLabels = ['repair_maintenance' => 'Repair & maintenance', 'generator_ma
 <p><strong>Estimated billing for period: ₦{{ number_format($estimatedRevenue, 2) }}</strong>. This is projected revenue allocated to apartments, not confirmed received revenue; it is excluded from actual vended revenue and actual profit/loss.</p>
 <table><thead><tr><th>Date</th><th>Apartment</th><th>Description</th><th>Estimated revenue (₦)</th></tr></thead><tbody>
 @forelse($estimatedBillRows as $estimate)
-<tr><td>{{ \App\Support\AdminDate::date($estimate->bill_date) }}</td><td>{{ \App\Support\UtilityStats::display($estimate->unit ?? '') }}</td><td>{{ $estimate->description ?: 'Estimated electricity billing' }}</td><td>₦{{ number_format($estimate->amount, 2) }}</td></tr>
+<tr><td>{{ \App\Support\AdminDate::date($estimate->bill_date) }}</td><td>{{ (\App\Support\UtilityStats::COMMERCIAL_UNITS[$estimate->unit ?? ''] ?? \App\Support\UtilityStats::display($estimate->unit ?? '')) }}</td><td>{{ $estimate->description ?: 'Estimated electricity billing' }}</td><td>₦{{ number_format($estimate->amount, 2) }}</td></tr>
 @empty
 <tr><td colspan="3">No estimated electricity billing for this period</td><td>₦0.00</td></tr>
 @endforelse

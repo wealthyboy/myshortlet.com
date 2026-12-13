@@ -41,10 +41,15 @@
         return result;
     }
 
-    document.getElementById('us-csv').addEventListener('click', event => {
-        const link = event.currentTarget;
-        link.href = withFilters(link.href, new FormData(filters)).href;
-    });
+    // CSV export was removed from Create Report. Keep the preview handler active
+    // even when optional report actions are absent.
+    const csvLink = document.getElementById('us-csv');
+    if (csvLink) {
+        csvLink.addEventListener('click', event => {
+            const link = event.currentTarget;
+            link.href = withFilters(link.href, new FormData(filters)).href;
+        });
+    }
 
     document.getElementById('us-refresh').addEventListener('submit', event => {
         const button = event.currentTarget.querySelector('button');
