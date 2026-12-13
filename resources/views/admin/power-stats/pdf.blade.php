@@ -56,17 +56,6 @@ $otherTotal = $miscRows->filter(fn($m) => !in_array(($m->category ?? 'other'), [
 </tbody></table>
 <p>Apartment reports exclude electricity bills, diesel and other owner expenses.</p>
 @endif
-@if($scope === 'owner')
-<h2>Miscellaneous expense breakdown</h2>
-<table><thead><tr><th>Date</th><th>Description</th><th>Category</th><th>Amount (₦)</th></tr></thead><tbody>
-@forelse($miscRows as $m)
-<tr><td>{{ \App\Support\AdminDate::date($m->expense_date) }}</td><td>{{ $m->description ?: 'No description' }}</td><td>{{ $categoryLabels[$m->category ?? 'other'] ?? 'Other miscellaneous' }}</td><td>₦{{ number_format($m->amount,2) }}</td></tr>
-@empty
-<tr><td>—</td><td>No miscellaneous expenses for this period</td><td>—</td><td>₦0.00</td></tr>
-@endforelse
-<tr class="subtotal"><td colspan="3">Total miscellaneous expenses</td><td>₦{{ number_format($miscTotal,2) }}</td></tr>
-</tbody></table>
-@endif
 @if($scope === 'apartment')
 <h2>Electricity Transactions</h2>
 @if($rows->isEmpty())
@@ -126,6 +115,17 @@ $otherTotal = $miscRows->filter(fn($m) => !in_array(($m->category ?? 'other'), [
 </tbody></table><h2>Diesel purchases</h2><table><thead><tr><th>Date</th><th>Litres</th><th>Cost (₦)</th><th>Supplier</th><th>Notes</th><th>Receipt</th></tr></thead><tbody>
 @forelse($dieselRows as $d)<tr><td>{{ \App\Support\AdminDate::date($d->purchase_date) }}</td><td>{{ $d->litres }}</td><td>₦{{ number_format($d->total_cost,2) }}</td><td>{{ $d->supplier }}</td><td>{{ $d->notes }}</td><td>{{ $d->receipt_name }}</td></tr>@empty<tr><td colspan="2">No diesel purchases for this period</td><td>₦0.00</td><td colspan="3">—</td></tr>@endforelse
 </tbody></table><p>Diesel total: ₦{{ number_format($dieselRows->sum('total_cost'),2) }}</p>
+@if($scope === 'owner')
+<h2>Miscellaneous expense breakdown</h2>
+<table><thead><tr><th>Date</th><th>Description</th><th>Category</th><th>Amount (₦)</th></tr></thead><tbody>
+@forelse($miscRows as $m)
+<tr><td>{{ \App\Support\AdminDate::date($m->expense_date) }}</td><td>{{ $m->description ?: 'No description' }}</td><td>{{ $categoryLabels[$m->category ?? 'other'] ?? 'Other miscellaneous' }}</td><td>₦{{ number_format($m->amount,2) }}</td></tr>
+@empty
+<tr><td>—</td><td>No miscellaneous expenses for this period</td><td>—</td><td>₦0.00</td></tr>
+@endforelse
+<tr class="subtotal"><td colspan="3">Total miscellaneous expenses</td><td>₦{{ number_format($miscTotal,2) }}</td></tr>
+</tbody></table>
+@endif
 <h2>Total power expenditure (electricity bill + diesel + miscellaneous): ₦{{ number_format($billRows->sum('amount')+$dieselRows->sum('total_cost')+$miscRows->sum('amount'),2) }}</h2>
 @endif
 </body></html>
