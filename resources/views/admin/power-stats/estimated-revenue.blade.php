@@ -1,7 +1,6 @@
 <section class="card" data-us-expense-section data-expense-name="estimated electricity revenue">
     <div class="card-body">
         <h4>Estimated Electricity Billing (Revenue) <small class="us-muted">Period total <span data-us-expense-total="estimated">₦{{ number_format($estimatedElectricityBill, 2) }}</span></small></h4>
-        <p class="us-muted">Estimated revenue is shown separately from actual electricity vending revenue until received; it is never treated as an expense.</p>
         <form method="POST" action="{{ route('admin.utility-stats.estimated-electricity-bill') }}" enctype="multipart/form-data" data-us-save-expense>
             @csrf
             <div class="us-flex">
