@@ -55,6 +55,18 @@ class UtilityStats
         catch (\Throwable $e) { return false; }
     }
 
+    public static function formatReading($value): string
+    {
+        return $value === null ? '—' : rtrim(rtrim(number_format($value, 4), '0'), '.');
+    }
+
+    public static function vendingTotals(Builder $transactions): object
+    {
+        return (clone $transactions)
+            ->selectRaw('COUNT(*) AS transactions, COALESCE(SUM(amount), 0) AS amount, COALESCE(SUM(cost), 0) AS cost, COALESCE(SUM(kwh), 0) AS kwh')
+            ->first();
+    }
+
     public static function vendingByMeter(Builder $transactions): Collection
     {
         return $transactions

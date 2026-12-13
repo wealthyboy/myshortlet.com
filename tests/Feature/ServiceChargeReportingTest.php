@@ -244,6 +244,39 @@ class ServiceChargeReportingTest extends TestCase
         $this->assertSame(0, $empty->viewData('apartmentCount'));
     }
 
+    public function test_electricity_transactions_trim_readings_and_show_period_totals_across_pages(): void
+    {
+        $this->prepareElectricityReport();
+        $purchase = [
+            'account' => 'C2FLOOR3', 'external_label' => 'C2FLOOR3',
+            'amount' => 1200.25, 'cost' => 1000.50, 'token_date' => '2026-12-02 12:00:00',
+            'tariff' => 585, 'kwh' => 3917.5, 'raw_fields' => '{"fixture":"hidden payload"}',
+        ];
+        $rows = [];
+        foreach (range(1, 41) as $id) {
+            $rows[] = $purchase + ['source_key' => 'period-purchase-'.$id];
+        }
+        $rows[] = array_replace($purchase, ['source_key' => 'earlier-purchase', 'token_date' => '2026-11-30 23:59:59']);
+        $rows[] = array_replace($purchase, ['source_key' => 'other-apartment', 'account' => 'C1FLOOR3', 'external_label' => 'C1FLOOR3']);
+        DB::table('power_transactions')->insert($rows);
+
+        $details = ['metric' => 'transactions', 'month' => '2026-12', 'unit' => 'C2FLOOR3'];
+        foreach ([1 => 40, 2 => 1] as $page => $visible) {
+            $response = $this->get(route('admin.utility-stats.details', $details + ['page' => $page]))
+                ->assertOk()->assertSee('Period totals')
+                ->assertSee('₦49,210.25')->assertSee('₦41,020.50')->assertSee('160,617.5')
+                ->assertSee('<td>585</td>', false)->assertSee('<td>3,917.5</td>', false)
+                ->assertDontSee('585.0000')->assertDontSee('<th>Details</th>', false)
+                ->assertDontSee('hidden payload');
+            $this->assertCount($visible, $response->viewData('transactions'));
+        }
+
+        $this->assertSame('585', \App\Support\UtilityStats::formatReading('585.0000'));
+        $this->assertSame('585.125', \App\Support\UtilityStats::formatReading('585.1250'));
+        $this->assertSame('0', \App\Support\UtilityStats::formatReading('0.0000'));
+        $this->assertSame('—', \App\Support\UtilityStats::formatReading(null));
+    }
+
     public function test_diesel_ajax_upload_updates_period_totals_and_keeps_receipt_private(): void
     {
         $this->prepareElectricityReport();
