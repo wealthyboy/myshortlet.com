@@ -10,6 +10,9 @@
         <td>₦{{ number_format($expense->total_cost, 2) }}</td>
         <td>{{ $expense->supplier ?? '' }}</td>
     @else
+        @if($kind === 'estimated-electricity-bill')
+            <td>{{ \App\Support\UtilityStats::display($expense->unit ?? '') }}</td>
+        @endif
         <td>{{ $expense->description ?? '' }}</td>
         @if($kind === 'miscellaneous')
             <td>{{ ucwords(str_replace('_', ' ', $expense->category)) }}</td>

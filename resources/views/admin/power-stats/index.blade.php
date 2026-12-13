@@ -48,7 +48,10 @@
 </section>
 @endif
 @if($scope === 'owner')
+    @include('admin.power-stats.estimated-revenue')
     @include('admin.power-stats.owner-expenses')
+@elseif($scope === 'apartment' || $scope === 'all_apartments')
+    @include('admin.power-stats.estimated-revenue-summary')
 @endif
 <div class="card" id="electricity-transactions"><div class="card-body">
     <h4>Electricity Transactions</h4>
