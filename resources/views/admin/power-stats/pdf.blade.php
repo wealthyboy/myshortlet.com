@@ -2,9 +2,19 @@
 body{font-family:DejaVu Sans,sans-serif;font-size:11px;color:#1c2934} .summary-card{width:24%;display:inline-block;vertical-align:top;border:1px solid #d5dce3;padding:9px 5px;box-sizing:border-box;min-height:63px;margin-right:0.5%} .summary-label{font-size:11px;color:#59636e;margin-bottom:7px} .summary-value{font-size:16px;font-weight:bold;color:#18242d} .owner-summary th{background:#eef2f7;color:#172533;text-align:left} .owner-summary td:last-child{text-align:right} .owner-summary .subtotal td{background:#dce8f4;font-weight:bold} .negative{color:#b42318;font-weight:bold} .positive{color:#13804a;font-weight:bold} .report-section{page-break-inside:avoid}h1{color:#24527a;font-size:22px}h2{font-size:17px}table{width:100%;border-collapse:collapse;margin:8px 0 16px}td,th{border:1px solid #ccd6df;padding:7px;font-size:10.5px}th{background:#4478ae;color:white}tr:nth-child(even){background:#edf3f9}.subtotal{font-weight:bold;background:#d9e7f5}
 .summary-card{width:22%}thead{display:table-header-group}h2{page-break-after:avoid}
 </style></head><body>
+@php
+    $startDate = \Carbon\Carbon::parse($start);
+    $endDate = \Carbon\Carbon::parse($end);
+    $reportingPeriod = $endDate->format('jS F Y');
+
+    if (!$startDate->isSameDay($endDate)) {
+        $startFormat = $startDate->isSameMonth($endDate) ? 'jS' : 'jS F Y';
+        $reportingPeriod = $startDate->format($startFormat).' - '.$reportingPeriod;
+    }
+@endphp
 @include('admin.power-stats.pdf-logo')
 <h1>AVM Utility Stats — {{ $scope === 'owner' ? "Owner's Report" : ($scope === 'all_apartments' ? 'All Apartments' : \App\Support\UtilityStats::display($unit)) }}</h1>
-<p>Reporting period: {{ $start }} to {{ $end }}. All amounts in NGN. {{ $scope === 'owner' ? 'Owner expenses included.' : ($scope === 'apartment' ? 'Electricity and Service Charge.' : 'Electricity-only report; diesel and miscellaneous expenses excluded.') }}</p>
+<p>Reporting period: {{ $reportingPeriod }}. All amounts in NGN. {{ $scope === 'owner' ? 'Owner expenses included.' : ($scope === 'apartment' ? 'Electricity and Service Charge.' : 'Electricity-only report; diesel and miscellaneous expenses excluded.') }}</p>
 @php
 $vended = $rows->sum('amount');
 $unitCost = $rows->sum('cost');
@@ -16,7 +26,7 @@ $expenditure = $billTotal + $dieselTotal + $miscTotal;
 $balance = $vended - $expenditure;
 $categoryLabels = ['repair_maintenance' => 'Repair & maintenance', 'generator_maintenance' => 'Generator servicing & maintenance', 'other' => 'Other miscellaneous'];
 @endphp
-<h2>Summary for {{ $start }} to {{ $end }}</h2>
+<h2>Summary for {{ $reportingPeriod }}</h2>
 @if($scope === 'owner')
 @php
 $repairTotal = $miscRows->filter(fn($m) => ($m->category ?? 'other') === 'repair_maintenance')->sum('amount');
@@ -50,32 +60,6 @@ $otherTotal = $miscRows->filter(fn($m) => !in_array(($m->category ?? 'other'), [
 </tbody></table>
 <p>Apartment reports exclude electricity bills, diesel and other owner expenses.</p>
 @endif
-@if($scope === 'apartment')
-<div style="page-break-inside: avoid;">
-<h2>Service Charge</h2>
-@php
-    // Annual service charge schedule supplied by AVM management.
-    $commonAreaAnnual = 3000000;
-    $shortletMonthly = 345000;
-    $commonAreaQuarterly = 750000;
-    $annualExpected = $commonAreaAnnual + ($shortletMonthly * 12);
-    $monthlyEquivalent = ($commonAreaAnnual / 12) + $shortletMonthly;
-@endphp
-<table class="owner-summary"><tbody>
-<tr><th>Total service charge expected (annual)</th><td>₦{{ number_format($annualExpected, 2) }}</td></tr>
-<tr><th>Common area (annual)</th><td>₦{{ number_format($commonAreaAnnual, 2) }}</td></tr>
-<tr><th>Common area (quarterly payment)</th><td>₦{{ number_format($commonAreaQuarterly, 2) }}</td></tr>
-<tr><th>Shortlet operations (monthly)</th><td>₦{{ number_format($shortletMonthly, 2) }}</td></tr>
-<tr class="subtotal"><td>Monthly service charge equivalent (common area + operations)</td><td>₦{{ number_format($monthlyEquivalent, 2) }}</td></tr>
-@if(!empty($serviceCharge))
-<tr><th>Outstanding service charge balance (synced API)</th><td>₦{{ number_format(abs($serviceCharge->net ?? $serviceCharge->balance ?? 0), 2) }}</td></tr>
-@endif
-</tbody></table>
-<p>Common area is payable quarterly (₦750,000 per quarter); the monthly equivalent of ₦250,000 is for comparison, not an additional monthly payment. Shortlet operations are ₦345,000 per month.</p>
-<p>The outstanding balance is sourced from synced service charge records and may include previous periods. Monthly payments received cannot be inferred from the outstanding balance alone.</p>
-</div>
-@include('admin.apartment-expenses.pdf')
-@endif
 @if($scope === 'owner')
 <h2>Miscellaneous expense breakdown</h2>
 <table><thead><tr><th>Date</th><th>Description</th><th>Category</th><th>Amount (₦)</th></tr></thead><tbody>
@@ -87,14 +71,59 @@ $otherTotal = $miscRows->filter(fn($m) => !in_array(($m->category ?? 'other'), [
 <tr class="subtotal"><td colspan="3">Total miscellaneous expenses</td><td>₦{{ number_format($miscTotal,2) }}</td></tr>
 </tbody></table>
 @endif
+@if($scope === 'apartment')
+<h2>Electricity Transactions</h2>
+@if($rows->isEmpty())
+<p>No synced electricity transactions were found for this apartment for {{ $reportingPeriod }}.</p>
+@endif
+@php $grouped = $rows->isEmpty() ? collect() : collect([\App\Support\UtilityStats::display($unit) => $rows]); @endphp
+@else
 @php $grouped=$rows->groupBy(function($r){return \App\Support\UtilityStats::display($r->external_label ?: $r->account ?: $r->meter_number);}); @endphp
+@endif
 @foreach($grouped as $name=>$items)
+@if($scope !== 'apartment')
 <h2>{{ $name }} — {{ $items->count() }} transactions</h2>
+@endif
 <table><thead><tr><th>Account</th><th>Meter</th><th>Amount (₦)</th><th>Cost (₦)</th><th>Date</th><th>Tariff</th><th>kWh</th><th>Payment ref</th><th>Token</th></tr></thead><tbody>
 @foreach($items as $r)<tr><td>{{ $r->account }}</td><td>{{ $r->meter_number }}</td><td>₦{{ number_format($r->amount,2) }}</td><td>₦{{ number_format($r->cost,2) }}</td><td>{{ $r->token_date }}</td><td>{{ $r->tariff }}</td><td>{{ $r->kwh }}</td><td>{{ $r->payment_ref }}</td><td>{{ $r->token }}</td></tr>@endforeach
 <tr class="subtotal"><td colspan="2">Subtotal</td><td>₦{{ number_format($items->sum('amount'),2) }}</td><td>₦{{ number_format($items->sum('cost'),2) }}</td><td colspan="5">{{ number_format($items->sum('kwh'),2) }} kWh</td></tr></tbody></table>
 @endforeach
 <h2>Electricity total: ₦{{ number_format($rows->sum('amount'),2) }} | Cost: ₦{{ number_format($rows->sum('cost'),2) }} | {{ number_format($rows->sum('kwh'),2) }} kWh</h2>
+@if($scope === 'apartment')
+<div style="page-break-inside: avoid;">
+<h2>Service Charge</h2>
+@php
+    // Annual service charge schedule supplied by AVM management.
+    $commonAreaAnnual = 3000000;
+    $shortletMonthly = 345000;
+    $commonAreaQuarterly = 750000;
+    $annualExpected = $commonAreaAnnual + ($shortletMonthly * 12);
+    $monthlyEquivalent = ($commonAreaAnnual / 12) + $shortletMonthly;
+    $yearToDateCredits = $serviceCharge->year_to_date_credits ?? null;
+    $overallBalance = $yearToDateCredits !== null ? round($annualExpected - (float) $yearToDateCredits, 2) : null;
+@endphp
+<table class="owner-summary"><tbody>
+<tr><th>Total service charge expected (annual)</th><td>₦{{ number_format($annualExpected, 2) }}</td></tr>
+<tr><th>Common area (annual)</th><td>₦{{ number_format($commonAreaAnnual, 2) }}</td></tr>
+<tr><th>Common area (quarterly payment)</th><td>₦{{ number_format($commonAreaQuarterly, 2) }}</td></tr>
+<tr><th>Shortlet operations (monthly)</th><td>₦{{ number_format($shortletMonthly, 2) }}</td></tr>
+<tr class="subtotal"><td>Monthly service charge equivalent (common area + operations)</td><td>₦{{ number_format($monthlyEquivalent, 2) }}</td></tr>
+@if(!empty($serviceCharge))
+<tr><th>Outstanding service charge balance (synced API)</th><td>₦{{ number_format(abs($serviceCharge->net ?? $serviceCharge->balance ?? 0), 2) }}</td></tr>
+@endif
+@if($overallBalance !== null)
+<tr><th>Service charge credits (year to date)</th><td>₦{{ number_format($yearToDateCredits, 2) }}</td></tr>
+<tr class="subtotal"><td>Overall service charge balance</td><td>{{ $overallBalance < 0 ? '-' : '' }}₦{{ number_format(abs($overallBalance), 2) }}</td></tr>
+@endif
+</tbody></table>
+@if($overallBalance !== null)
+<p>The overall balance deducts credits recorded from 1 January {{ $endDate->year }} through {{ $endDate->format('j F Y') }} from the expected annual service charge.</p>
+@endif
+<p>Common area is payable quarterly (₦750,000 per quarter); the monthly equivalent of ₦250,000 is for comparison, not an additional monthly payment. Shortlet operations are ₦345,000 per month.</p>
+<p>The outstanding balance is sourced from synced service charge records and may include previous periods. Monthly payments received cannot be inferred from the outstanding balance alone.</p>
+</div>
+@include('admin.apartment-expenses.pdf')
+@endif
 @if($scope === 'owner')
 <h2>Electricity bills</h2><table><thead><tr><th>Date</th><th>Description</th><th>Amount (₦)</th></tr></thead><tbody>
 @forelse($billRows as $b)<tr><td>{{$b->bill_date}}</td><td>{{$b->description}}</td><td>₦{{number_format($b->amount,2)}}</td></tr>@empty<tr><td colspan="2">No electricity bills</td><td>₦0.00</td></tr>@endforelse

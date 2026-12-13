@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin\PowerStats;
 use App\Http\Controllers\Controller;
 use App\Services\PowerStats\PowerImporter;
 use App\Support\ApartmentMiscellaneousExpenses;
+use App\Support\ServiceChargeBalance;
 use App\Support\UtilityStats;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
@@ -73,7 +74,7 @@ class PowerStatsController extends Controller
         $miscRows = $scope === 'owner' ? DB::table('power_miscellaneous_expenses')->whereBetween('expense_date',[$start,$end])->orderBy('expense_date')->get() : collect();
         $billRows = $scope === 'owner' ? DB::table('power_utility_bills')->whereBetween('bill_date',[$start,$end])->orderBy('bill_date')->get() : collect();
 
-        $serviceCharge = $this->apartmentServiceCharge($scope, $unit, $start, $end);
+        $serviceCharge = $this->apartmentServiceCharge($scope, $unit, $end);
         $apartmentExpenses = ApartmentMiscellaneousExpenses::forReport($scope, $unit, $start, $end);
         $pdf = app('dompdf.wrapper')->loadView('admin.power-stats.pdf', compact('start','end','scope','unit','rows','dieselRows','miscRows','billRows','serviceCharge','apartmentExpenses'))->setPaper('a4','landscape')->output();
         $path = 'utility-stats/generated/'.Str::uuid().'.pdf';
@@ -409,12 +410,14 @@ class PowerStatsController extends Controller
         },$filename,['Content-Type'=>'text/csv']);
     }
 
-    private function apartmentServiceCharge($scope, $unit, $start, $end)
+    private function apartmentServiceCharge($scope, $unit, $end)
     {
         if ($scope !== 'apartment' || !Schema::hasTable('service_charge_transactions')) return null;
 
-        $totals = \App\Support\ServiceChargeBalance::byApartment($unit)->first();
-        if (!$totals) $totals = (object) ['transaction_count'=>0,'billed'=>0,'paid'=>0,'balance'=>0];
+        $totals = ServiceChargeBalance::byApartment($unit, Carbon::parse($end))->first();
+        if (!$totals) {
+            $totals = (object) ['transaction_count' => 0, 'billed' => 0, 'paid' => 0, 'balance' => 0, 'year_to_date_credits' => 0];
+        }
         $totals->net = $totals->balance;
         return $totals;
     }
@@ -427,7 +430,7 @@ class PowerStatsController extends Controller
         $dieselRows=$scope==='owner'?DB::table('power_diesel_purchases')->whereBetween('purchase_date',[$start,$end])->orderBy('purchase_date')->get():collect();
         $miscRows=$scope==='owner'?DB::table('power_miscellaneous_expenses')->whereBetween('expense_date',[$start,$end])->orderBy('expense_date')->get():collect();
         $billRows=$scope==='owner'?DB::table('power_utility_bills')->whereBetween('bill_date',[$start,$end])->orderBy('bill_date')->get():collect();
-        $serviceCharge = $this->apartmentServiceCharge($scope, $unit, $start, $end);
+        $serviceCharge = $this->apartmentServiceCharge($scope, $unit, $end);
         $apartmentExpenses = ApartmentMiscellaneousExpenses::forReport($scope, $unit, $start, $end);
         return app('dompdf.wrapper')->loadView('admin.power-stats.pdf',compact('start','end','scope','unit','rows','dieselRows','miscRows','billRows','serviceCharge','apartmentExpenses'))->setPaper('a4','landscape')->download('utility-stats-'.$scope.'-'.$start.'-'.$end.'.pdf');
     }

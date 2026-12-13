@@ -205,20 +205,25 @@ class ServiceChargeReportingTest extends TestCase
         $this->getJson($saved->json('purchase.receipt_url'))->assertNotFound();
     }
 
-    public function test_apartment_electricity_pdfs_include_all_date_service_charge_balance(): void
+    public function test_apartment_electricity_pdfs_include_ledger_balance_and_year_to_date_credits(): void
     {
         $this->prepareElectricityReport();
         $history = [];
-        $this->importer([['total' => 1, 'records' => 5, 'rows' => [
+        $this->importer([['total' => 1, 'records' => 9, 'rows' => [
             $this->row(1, ['debit' => '1250.00']),
             $this->row(2, ['credit' => '1000.50', 'tstamp' => '2026-03-31 23:59:59']),
             $this->row(3, ['debit' => '9000.00', 'tstamp' => '2026-04-01 00:00:00']),
             $this->row(4, ['acctid' => 'C2FLOOOR1', 'credit' => '500.00']),
             $this->row(5, ['debit' => '8000.00', 'tstamp' => '2026-02-28 23:59:59']),
+            $this->row(6, ['credit' => '200.00', 'tstamp' => '2026-01-01 00:00:00']),
+            $this->row(7, ['credit' => '300.00', 'tstamp' => '2026-02-28 23:59:59']),
+            $this->row(8, ['credit' => '400.00', 'tstamp' => '2026-04-01 00:00:00']),
+            $this->row(9, ['credit' => '500.00', 'tstamp' => '2025-12-31 23:59:59']),
         ]]], $history)->import();
         $capturedBalances = [];
         \Illuminate\Support\Facades\View::composer('admin.power-stats.pdf', function ($view) use (&$capturedBalances) {
-            $capturedBalances[] = $view->getData()['serviceCharge']->net;
+            $serviceCharge = $view->getData()['serviceCharge'];
+            $capturedBalances[] = [$serviceCharge->net, (float) $serviceCharge->year_to_date_credits];
         });
         $range = ['start_date' => '2026-03-01', 'end_date' => '2026-03-31', 'scope' => 'apartment'];
         $this->post(route('admin.utility-stats.reports.store'), $range + ['unit' => 'AFLOOR1'])
@@ -227,10 +232,54 @@ class ServiceChargeReportingTest extends TestCase
         $owed = Storage::disk('local')->get($report->file_path);
         $credit = $this->get(route('admin.utility-stats.pdf', $range + ['unit' => 'C2FLOOOR1']))->assertOk()->getContent();
         $empty = $this->get(route('admin.utility-stats.pdf', $range + ['unit' => 'AFLOOR3']))->assertOk()->getContent();
-        $this->assertSame([17249.5, -500.0, 0], $capturedBalances);
+        $this->assertSame([[15849.5, 1500.5], [-500.0, 500.0], [0, 0.0]], $capturedBalances);
         foreach (compact('owed', 'credit', 'empty') as $name => $pdf) {
             $this->assertStringStartsWith('%PDF', $pdf);
             if ($directory = getenv('AVM_TEST_PDF_DIR')) file_put_contents($directory.'/electricity-'.$name.'.pdf', $pdf);
+        }
+    }
+
+    public function test_apartment_electricity_pdf_shows_only_its_transactions_for_the_report_period(): void
+    {
+        $this->prepareElectricityReport();
+        $purchase = [
+            'account' => 'C2FLOOR3',
+            'external_label' => 'C2FLOOR3',
+            'meter_number' => '001',
+            'token_date' => '2025-12-29 13:14:25',
+            'amount' => 1200,
+            'cost' => 1000,
+            'kwh' => 25,
+        ];
+        DB::table('power_transactions')->insert([
+            array_replace($purchase, ['source_key' => 'black-onyx-december', 'payment_ref' => 'BLACK-ONYX-DECEMBER']),
+            array_replace($purchase, ['source_key' => 'black-onyx-january', 'payment_ref' => 'BLACK-ONYX-JANUARY', 'token_date' => '2026-01-01 00:00:00']),
+            array_replace($purchase, ['source_key' => 'other-apartment', 'payment_ref' => 'OTHER-APARTMENT', 'account' => 'C1FLOOR3', 'external_label' => 'C1FLOOR3']),
+        ]);
+        $rendered = [];
+        \Illuminate\Support\Facades\View::composer('admin.power-stats.pdf', function ($view) use (&$rendered) {
+            $rendered[] = $view->getData();
+        });
+
+        $range = ['start_date' => '2025-12-01', 'end_date' => '2025-12-31', 'scope' => 'apartment', 'unit' => 'C2FLOOR3'];
+        $this->post(route('admin.utility-stats.reports.store'), $range)
+            ->assertRedirect(route('admin.utility-stats.index'));
+        $emptyRange = array_replace($range, ['start_date' => '2026-12-01', 'end_date' => '2026-12-31']);
+        $response = $this->get(route('admin.utility-stats.pdf', $emptyRange))->assertOk();
+
+        [$historical, $empty] = $rendered;
+        $this->assertSame(['BLACK-ONYX-DECEMBER'], $historical['rows']->pluck('payment_ref')->all());
+        $this->assertTrue($empty['rows']->isEmpty());
+        $historicalHtml = view('admin.power-stats.pdf', $historical)->render();
+        $this->assertStringContainsString('Electricity Transactions', $historicalHtml);
+        $this->assertStringContainsString('BLACK-ONYX-DECEMBER', $historicalHtml);
+        $this->assertStringContainsString('₦1,200.00', $historicalHtml);
+        $emptyHtml = view('admin.power-stats.pdf', $empty)->render();
+        $this->assertStringContainsString('No synced electricity transactions were found for this apartment for 1st - 31st December 2026.', $emptyHtml);
+        if ($directory = getenv('AVM_TEST_PDF_DIR')) {
+            $path = DB::table('power_saved_reports')->value('file_path');
+            file_put_contents($directory.'/black-onyx-with-electricity.pdf', Storage::disk('local')->get($path));
+            file_put_contents($directory.'/black-onyx-empty-electricity.pdf', $response->getContent());
         }
     }
 
