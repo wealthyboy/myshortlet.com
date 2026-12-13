@@ -63,7 +63,7 @@
             <div>
                 <div class="log-show-eyebrow">Channex activity</div>
                 <h3>Log #{{ $log->id }} — {{ ucwords(str_replace('_', ' ', $log->source)) }}</h3>
-                <p>{{ $log->created_at }} · {{ $log->scenario ?: 'General activity' }}</p>
+                <p>{{ \App\Support\AdminDate::timestamp($log->created_at) }} · {{ $log->scenario ?: 'General activity' }}</p>
             </div>
             <a href="{{ route('admin.channex.certification.logs') }}" class="btn btn-default btn-sm log-back"><i class="material-icons">arrow_back</i> Back to logs</a>
         </div>
@@ -80,8 +80,8 @@
                 <div class="log-summary-grid" style="margin-top: 12px;">
                     <div class="log-summary-card"><small>Source</small><strong>{{ ucwords(str_replace('_', ' ', $log->source)) }}</strong></div>
                     <div class="log-summary-card"><small>Scenario</small><strong>{{ $log->scenario ?: 'General activity' }}</strong></div>
-                    <div class="log-summary-card"><small>Created</small><strong>{{ $log->created_at }}</strong></div>
-                    <div class="log-summary-card"><small>Last updated</small><strong>{{ $log->updated_at }}</strong></div>
+                    <div class="log-summary-card"><small>Created</small><strong>{{ \App\Support\AdminDate::timestamp($log->created_at) }}</strong></div>
+                    <div class="log-summary-card"><small>Last updated</small><strong>{{ \App\Support\AdminDate::timestamp($log->updated_at) }}</strong></div>
                 </div>
 
                 <section class="log-section">
@@ -89,13 +89,13 @@
                     @if($updateCount)
                         <div class="log-update-list">
                             @foreach($availabilityValues as $value)
-                                <div class="log-update"><strong>Availability: {{ data_get($value, 'availability', '—') }}</strong><span>{{ data_get($value, 'date_from', '—') }}{{ data_get($value, 'date_to') && data_get($value, 'date_to') !== data_get($value, 'date_from') ? ' to '.data_get($value, 'date_to') : '' }}</span><small>Room type: {{ data_get($value, 'room_type_id', '—') }}</small></div>
+                                <div class="log-update"><strong>Availability: {{ data_get($value, 'availability', '—') }}</strong><span>{{ \App\Support\AdminDate::range(data_get($value, 'date_from'), data_get($value, 'date_to')) }}</span><small>Room type: {{ data_get($value, 'room_type_id', '—') }}</small></div>
                             @endforeach
                             @foreach($restrictionValues as $value)
-                                <div class="log-update"><strong>Rate and restrictions</strong><span>{{ data_get($value, 'date_from', '—') }}{{ data_get($value, 'date_to') && data_get($value, 'date_to') !== data_get($value, 'date_from') ? ' to '.data_get($value, 'date_to') : '' }}</span><small>Rate plan: {{ data_get($value, 'rate_plan_id', '—') }}</small></div>
+                                <div class="log-update"><strong>Rate and restrictions</strong><span>{{ \App\Support\AdminDate::range(data_get($value, 'date_from'), data_get($value, 'date_to')) }}</span><small>Rate plan: {{ data_get($value, 'rate_plan_id', '—') }}</small></div>
                             @endforeach
                             @foreach($queuedUpdates as $value)
-                                <div class="log-update"><strong>Queued PMS update</strong><span>{{ data_get($value, 'date_from', '—') }}{{ data_get($value, 'date_to') && data_get($value, 'date_to') !== data_get($value, 'date_from') ? ' to '.data_get($value, 'date_to') : '' }}</span><small>Apartment {{ data_get($value, 'apartment_id', '—') }} · Rate plan {{ data_get($value, 'rate_plan_id', '—') }}</small></div>
+                                <div class="log-update"><strong>Queued PMS update</strong><span>{{ \App\Support\AdminDate::range(data_get($value, 'date_from'), data_get($value, 'date_to')) }}</span><small>Apartment {{ data_get($value, 'apartment_id', '—') }} · Rate plan {{ data_get($value, 'rate_plan_id', '—') }}</small></div>
                             @endforeach
                         </div>
                     @elseif($log->source === 'full_sync')

@@ -67,7 +67,7 @@
 
                            <td class="text-left">{{ $reservation->invoice }}</td>
                            <td>{{ $reservation->guest_user->fullname() }}</td>
-                           <td>{{ $reservation->created_at }}</td>
+                           <td data-order="{{ $reservation->created_at }}">{{ \App\Support\AdminDate::timestamp($reservation->created_at) }}</td>
                            <td class="text-left">{{ $reservation->currency  ?? '₦'}}{{ number_format($reservation->total) }}</td>
 
                            <td class="td-actions ">

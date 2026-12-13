@@ -3,14 +3,8 @@ body{font-family:DejaVu Sans,sans-serif;font-size:11px;color:#1c2934} .summary-c
 .summary-card{width:22%}thead{display:table-header-group}h2{page-break-after:avoid}
 </style></head><body>
 @php
-    $startDate = \Carbon\Carbon::parse($start);
     $endDate = \Carbon\Carbon::parse($end);
-    $reportingPeriod = $endDate->format('jS F Y');
-
-    if (!$startDate->isSameDay($endDate)) {
-        $startFormat = $startDate->isSameMonth($endDate) ? 'jS' : 'jS F Y';
-        $reportingPeriod = $startDate->format($startFormat).' - '.$reportingPeriod;
-    }
+    $reportingPeriod = \App\Support\AdminDate::range($start, $end);
 @endphp
 @include('admin.power-stats.pdf-logo')
 <h1>AVM Utility Stats — {{ $scope === 'owner' ? "Owner's Report" : ($scope === 'all_apartments' ? 'All Apartments' : \App\Support\UtilityStats::display($unit)) }}</h1>
@@ -64,7 +58,7 @@ $otherTotal = $miscRows->filter(fn($m) => !in_array(($m->category ?? 'other'), [
 <h2>Miscellaneous expense breakdown</h2>
 <table><thead><tr><th>Date</th><th>Description</th><th>Category</th><th>Amount (₦)</th></tr></thead><tbody>
 @forelse($miscRows as $m)
-<tr><td>{{ $m->expense_date }}</td><td>{{ $m->description ?: 'No description' }}</td><td>{{ $categoryLabels[$m->category ?? 'other'] ?? 'Other miscellaneous' }}</td><td>₦{{ number_format($m->amount,2) }}</td></tr>
+<tr><td>{{ \App\Support\AdminDate::date($m->expense_date) }}</td><td>{{ $m->description ?: 'No description' }}</td><td>{{ $categoryLabels[$m->category ?? 'other'] ?? 'Other miscellaneous' }}</td><td>₦{{ number_format($m->amount,2) }}</td></tr>
 @empty
 <tr><td>—</td><td>No miscellaneous expenses for this period</td><td>—</td><td>₦0.00</td></tr>
 @endforelse
@@ -85,7 +79,7 @@ $otherTotal = $miscRows->filter(fn($m) => !in_array(($m->category ?? 'other'), [
 <h2>{{ $name }} — {{ $items->count() }} transactions</h2>
 @endif
 <table><thead><tr><th>Account</th><th>Meter</th><th>Amount (₦)</th><th>Cost (₦)</th><th>Date</th><th>Tariff</th><th>kWh</th><th>Payment ref</th><th>Token</th></tr></thead><tbody>
-@foreach($items as $r)<tr><td>{{ $r->account }}</td><td>{{ $r->meter_number }}</td><td>₦{{ number_format($r->amount,2) }}</td><td>₦{{ number_format($r->cost,2) }}</td><td>{{ $r->token_date }}</td><td>{{ $r->tariff }}</td><td>{{ $r->kwh }}</td><td>{{ $r->payment_ref }}</td><td>{{ $r->token }}</td></tr>@endforeach
+@foreach($items as $r)<tr><td>{{ $r->account }}</td><td>{{ $r->meter_number }}</td><td>₦{{ number_format($r->amount,2) }}</td><td>₦{{ number_format($r->cost,2) }}</td><td>{{ \App\Support\AdminDate::timestamp($r->token_date) }}</td><td>{{ $r->tariff }}</td><td>{{ $r->kwh }}</td><td>{{ $r->payment_ref }}</td><td>{{ $r->token }}</td></tr>@endforeach
 <tr class="subtotal"><td colspan="2">Subtotal</td><td>₦{{ number_format($items->sum('amount'),2) }}</td><td>₦{{ number_format($items->sum('cost'),2) }}</td><td colspan="5">{{ number_format($items->sum('kwh'),2) }} kWh</td></tr></tbody></table>
 @endforeach
 <h2>Electricity total: ₦{{ number_format($rows->sum('amount'),2) }} | Cost: ₦{{ number_format($rows->sum('cost'),2) }} | {{ number_format($rows->sum('kwh'),2) }} kWh</h2>
@@ -117,7 +111,7 @@ $otherTotal = $miscRows->filter(fn($m) => !in_array(($m->category ?? 'other'), [
 @endif
 </tbody></table>
 @if($overallBalance !== null)
-<p>The overall balance deducts credits recorded from 1 January {{ $endDate->year }} through {{ $endDate->format('j F Y') }} from the expected annual service charge.</p>
+<p>The overall balance deducts credits recorded from 1 January {{ $endDate->year }} through {{ \App\Support\AdminDate::date($endDate) }} from the expected annual service charge.</p>
 @endif
 <p>Common area is payable quarterly (₦750,000 per quarter); the monthly equivalent of ₦250,000 is for comparison, not an additional monthly payment. Shortlet operations are ₦345,000 per month.</p>
 <p>The outstanding balance is sourced from synced service charge records and may include previous periods. Monthly payments received cannot be inferred from the outstanding balance alone.</p>
@@ -126,9 +120,9 @@ $otherTotal = $miscRows->filter(fn($m) => !in_array(($m->category ?? 'other'), [
 @endif
 @if($scope === 'owner')
 <h2>Electricity bills</h2><table><thead><tr><th>Date</th><th>Description</th><th>Amount (₦)</th></tr></thead><tbody>
-@forelse($billRows as $b)<tr><td>{{$b->bill_date}}</td><td>{{$b->description}}</td><td>₦{{number_format($b->amount,2)}}</td></tr>@empty<tr><td colspan="2">No electricity bills</td><td>₦0.00</td></tr>@endforelse
+@forelse($billRows as $b)<tr><td>{{ \App\Support\AdminDate::date($b->bill_date) }}</td><td>{{$b->description}}</td><td>₦{{number_format($b->amount,2)}}</td></tr>@empty<tr><td colspan="2">No electricity bills</td><td>₦0.00</td></tr>@endforelse
 </tbody></table><h2>Diesel purchases</h2><table><thead><tr><th>Date</th><th>Litres</th><th>Cost (₦)</th><th>Supplier</th><th>Notes</th><th>Receipt</th></tr></thead><tbody>
-@forelse($dieselRows as $d)<tr><td>{{ $d->purchase_date }}</td><td>{{ $d->litres }}</td><td>₦{{ number_format($d->total_cost,2) }}</td><td>{{ $d->supplier }}</td><td>{{ $d->notes }}</td><td>{{ $d->receipt_name }}</td></tr>@empty<tr><td colspan="2">No diesel purchases for this period</td><td>₦0.00</td><td colspan="3">—</td></tr>@endforelse
+@forelse($dieselRows as $d)<tr><td>{{ \App\Support\AdminDate::date($d->purchase_date) }}</td><td>{{ $d->litres }}</td><td>₦{{ number_format($d->total_cost,2) }}</td><td>{{ $d->supplier }}</td><td>{{ $d->notes }}</td><td>{{ $d->receipt_name }}</td></tr>@empty<tr><td colspan="2">No diesel purchases for this period</td><td>₦0.00</td><td colspan="3">—</td></tr>@endforelse
 </tbody></table><p>Diesel total: ₦{{ number_format($dieselRows->sum('total_cost'),2) }}</p>
 <h2>Total power expenditure (electricity bill + diesel + miscellaneous): ₦{{ number_format($billRows->sum('amount')+$dieselRows->sum('total_cost')+$miscRows->sum('amount'),2) }}</h2>
 @endif

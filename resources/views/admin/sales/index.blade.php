@@ -64,9 +64,7 @@
                            <td>{{ $sale->quantity }}</td>
                            <td>{{ $sale->product->sku }}</td>
                            <td>₦{{ $sale->quantity * $sale->price }}</td>
-                           <td class="text-center">
-{{                                $sale->created_at
-}}                           </td>
+                           <td class="text-center" data-order="{{ $sale->created_at }}">{{ \App\Support\AdminDate::timestamp($sale->created_at) }}</td>
                         </tr>
                         @endforeach  
                      </tbody>

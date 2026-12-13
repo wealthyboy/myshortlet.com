@@ -140,12 +140,12 @@
                            @endphp
                            <td>
                               @if($stay)
-                                 {{ optional($stay->checkin)->format('d M Y') }} &rarr; {{ optional($stay->checkout)->format('d M Y') }}
+                                 {{ \App\Support\AdminDate::range($stay->checkin, $stay->checkout) }}
                               @else
                                  &mdash;
                               @endif
                            </td>
-                           <td>{{ $reservation->created_at }}</td>
+                           <td data-order="{{ $reservation->created_at }}">{{ \App\Support\AdminDate::timestamp($reservation->created_at) }}</td>
                            <td class="text-left">{{ $reservation->currency  ?? '₦'}}{{ number_format($reservation->total) }}</td>
 
                            <td class="td-actions ">

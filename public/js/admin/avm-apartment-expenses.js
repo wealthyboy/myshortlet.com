@@ -63,7 +63,7 @@
             rows.replaceChildren();
             for (const expense of result.rows) {
                 const row = rows.insertRow();
-                [expense.expense_date, expense.description, money(expense.amount)].forEach(value => {
+                [expense.display_date || expense.expense_date, expense.description, money(expense.amount)].forEach(value => {
                     row.insertCell().textContent = value;
                 });
             }

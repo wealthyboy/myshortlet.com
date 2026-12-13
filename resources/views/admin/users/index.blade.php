@@ -59,7 +59,7 @@
                                     </td>
                                     <td>{{ $user->fullname() }}</td>
                                     <td>{{ $user->email }}</td>
-                                    <td class="text-right">{{ $user->created_at }}</td>
+                                    <td class="text-right" data-order="{{ $user->created_at }}">{{ \App\Support\AdminDate::timestamp($user->created_at) }}</td>
                                     <td class="text-right">
                                         <a href="{{ route('admin.users.edit',['user'=>$user->id]) }}" rel="tooltip" title="Edit" class="btn btn-primary btn-simple btn-xs">
                                                 <i class="material-icons">edit</i>

@@ -144,16 +144,15 @@ class ServiceChargeReportingTest extends TestCase
 
     public function test_electricity_index_includes_bill_snapshot_in_expenses_and_shows_signed_balance(): void
     {
-        $user = new User(['name' => 'Reporting admin', 'email' => 'reporting@example.test']);
-        $user->id = 1;
-        $user->setRelation('users_permission', new \App\Models\UserPermission);
-        $this->actingAs($user);
+        $this->prepareElectricityReport();
         DB::table('power_saved_reports')->insert(['title' => 'Snapshot', 'scope' => 'owner',
             'start_date' => '2026-03-01', 'end_date' => '2026-03-31', 'electricity_vended' => 400,
-            'diesel_total' => 200, 'misc_total' => 100, 'bill_total' => 150, 'file_path' => 'fixture.pdf']);
+            'diesel_total' => 200, 'misc_total' => 100, 'bill_total' => 150, 'file_path' => 'fixture.pdf',
+            'created_at' => '2026-12-13 10:26:16']);
         $_SERVER['REQUEST_URI'] = '/admin/utility-stats';
         $this->get(route('admin.utility-stats.index'))->assertOk()->assertSee('Expenses')->assertSee('Balance')
-            ->assertSee('450.00')->assertSee('-50.00')->assertSee('ur-money text-danger', false);
+            ->assertSee('450.00')->assertSee('-50.00')->assertSee('ur-money text-danger', false)
+            ->assertSee('1st - 31st March 2026')->assertSee('13th December 2026, 10:26:16 AM');
         Storage::disk('local')->put('fixture.pdf', '%PDF-existing-contents');
         $existing = DB::table('power_saved_reports')->first();
         $this->get(route('admin.utility-stats.reports.download', $existing->id))->assertOk();
@@ -170,8 +169,9 @@ class ServiceChargeReportingTest extends TestCase
             'miscRows' => collect(), 'billRows' => collect(),
         ];
         $html = view('admin.power-stats.pdf', $pdfData)->render();
-        $this->assertStringNotContainsString('<h2>Diesel purchases</h2>', $html);
-        $this->assertStringNotContainsString('Sample diesel delivery', $html);
+        $this->assertStringContainsString('<h2>Diesel purchases</h2>', $html);
+        $this->assertStringContainsString('Sample diesel delivery', $html);
+        $this->assertStringContainsString('6th March 2026', $html);
         $this->assertStringContainsString('<th>Diesel supply</th><td>₦560.00</td>', $html);
         $this->assertStringContainsString('Total power expenditure (electricity bill + diesel + miscellaneous): ₦560.00', $html);
         $pdf = app('dompdf.wrapper')->loadView('admin.power-stats.pdf', $pdfData)->setPaper('a4', 'landscape')->output();
@@ -192,6 +192,7 @@ class ServiceChargeReportingTest extends TestCase
         $saved = $this->post($url, $period + $purchase + [
             'receipt' => UploadedFile::fake()->createWithContent('receipt.png', base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jGZkAAAAASUVORK5CYII=')),
         ], ['Accept' => 'application/json'])->assertCreated()->assertJsonPath('in_period', true)
+            ->assertJsonPath('purchase.display_date', '6th March 2026')
             ->assertJsonPath('totals.diesel', 150)->assertJsonPath('totals.expenditure', 150)
             ->assertJsonPath('totals.balance', -150);
         $row = DB::table('power_diesel_purchases')->find($saved->json('purchase.id'));
@@ -273,6 +274,7 @@ class ServiceChargeReportingTest extends TestCase
         $historicalHtml = view('admin.power-stats.pdf', $historical)->render();
         $this->assertStringContainsString('Electricity Transactions', $historicalHtml);
         $this->assertStringContainsString('BLACK-ONYX-DECEMBER', $historicalHtml);
+        $this->assertStringContainsString('29th December 2025, 1:14:25 PM', $historicalHtml);
         $this->assertStringContainsString('₦1,200.00', $historicalHtml);
         $emptyHtml = view('admin.power-stats.pdf', $empty)->render();
         $this->assertStringContainsString('No synced electricity transactions were found for this apartment for 1st - 31st December 2026.', $emptyHtml);

@@ -88,8 +88,7 @@
                                     <td><a href="{{ route('customers.show',['customer' =>  $user->id] ) }}">{{ $user->fullname() }}</a></td>
                                     <td class="text-left">{{ $user->email }}</td>
                                     <td class="text-right">{{ $user->phone_number }}</td>
-                                    <td class="text-right">
-                                       {{ $user->created_at }}
+                                    <td class="text-right" data-order="{{ $user->created_at }}">{{ \App\Support\AdminDate::timestamp($user->created_at) }}
                                     </td>
                                 </tr>
                                 @endforeach

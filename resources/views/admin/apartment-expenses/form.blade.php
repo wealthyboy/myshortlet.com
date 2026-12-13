@@ -1,7 +1,7 @@
 <section class="card" id="apartment-expenses" data-apartment-expenses>
     <div class="card-body">
         <h4>Miscellaneous expenses — {{ \App\Support\UtilityStats::display($unit) }}</h4>
-        <p class="us-muted">Add expenses dated within {{ $start }} to {{ $end }}. They appear separately from Service Charge in the apartment report.</p>
+        <p class="us-muted">Add expenses dated within {{ \App\Support\AdminDate::range($start, $end) }}. They appear separately from Service Charge in the apartment report.</p>
         @if(session('success'))<p class="text-success">{{ session('success') }}</p>@endif
         @if($errors->any())<p class="text-danger">{{ $errors->first() }}</p>@endif
         <form action="{{ route('admin.apartment-report-expenses.store') }}" method="POST" data-apartment-expense-form>
@@ -30,7 +30,7 @@
                 <thead><tr><th>Date</th><th>Description</th><th>Amount (₦)</th></tr></thead>
                 <tbody data-expense-rows>
                     @forelse($apartmentExpenses as $expense)
-                        <tr><td>{{ $expense->expense_date }}</td><td>{{ $expense->description }}</td><td>₦{{ number_format($expense->amount, 2) }}</td></tr>
+                        <tr><td>{{ \App\Support\AdminDate::date($expense->expense_date) }}</td><td>{{ $expense->description }}</td><td>₦{{ number_format($expense->amount, 2) }}</td></tr>
                     @empty
                         <tr><td colspan="3">No miscellaneous expenses in this period.</td></tr>
                     @endforelse
@@ -40,4 +40,4 @@
         </div>
     </div>
 </section>
-<script defer src="{{ asset('js/admin/avm-apartment-expenses.js') }}"></script>
+<script defer src="{{ asset('js/admin/avm-apartment-expenses.js') }}?v=2"></script>

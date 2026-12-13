@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Admin\Invoices;
 
 use App\Http\Controllers\Controller;
 use App\Http\Helper;
+use App\Support\AdminDate;
 use App\Models\Invoice;
 use App\Models\InvoiceItem;
 use Illuminate\Http\Request;
@@ -158,8 +159,7 @@ class InvoicesController extends Controller
             : ($invoices->max('created_at') ? Carbon::parse($invoices->max('created_at'))->endOfDay() : null);
 
         if ($startDate && $endDate) {
-            // Use simple human-readable format
-            return $startDate->format('M j, Y') . ' → ' . $endDate->format('M j, Y');
+            return AdminDate::range($startDate, $endDate);
         }
 
         return 'N/A';

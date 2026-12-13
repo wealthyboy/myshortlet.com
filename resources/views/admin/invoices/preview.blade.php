@@ -79,7 +79,7 @@
                 ? \Carbon\Carbon::parse($data['date'])
                 : \Carbon\Carbon::now();
                 @endphp
-                <small>Date: {{ $invoiceDate->format('D, M d, Y') }}</small>
+                <small>Date: {{ \App\Support\AdminDate::date($invoiceDate) }}</small>
             </div>
         </div>
 
@@ -145,8 +145,8 @@
                     $description = $apartment ? "Booking for {$apartment}" : "Booking";
 
                     if ($checkin && $checkout) {
-                    $description .= " from " . Carbon::parse($checkin)->format('l, F d, Y') .
-                    " to " . Carbon::parse($checkout)->format('l, F d, Y');
+                    $description .= " from " . \App\Support\AdminDate::date($checkin) .
+                    " to " . \App\Support\AdminDate::date($checkout);
                     }
                     }
 

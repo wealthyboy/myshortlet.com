@@ -56,10 +56,10 @@
                                     </label>
                                  </div>
                               </td>
-                              <td class="text-left">{{ $peak_period->start_date }}</</td>
-                              <td class="text-left">{{ $peak_period->end_date  }}</td>
+                              <td class="text-left" data-order="{{ $peak_period->start_date }}">{{ \App\Support\AdminDate::date($peak_period->start_date) }}</</td>
+                              <td class="text-left" data-order="{{ $peak_period->end_date }}">{{ \App\Support\AdminDate::date($peak_period->end_date) }}</td>
                               <td class="text-left">%{{ $peak_period->discount }}</td>
-                              <td class="text-left">{{ $peak_period->created_at->diffForHumans() }}</td>
+                              <td class="text-left" data-order="{{ $peak_period->created_at }}">{{ \App\Support\AdminDate::timestamp($peak_period->created_at) }}</td>
                               <td class="text-left">{{ '' }}</td>
                               <td class="td-actions text-right">
                                  <a href="{{ route('peak_periods.edit',['peak_period'=> $peak_period->id])  }} " rel="tooltip" class="btn btn-success btn-simple" data-original-title="" title="Edit">

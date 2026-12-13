@@ -216,7 +216,7 @@
                 <td align="right" class="invoice-meta">
                     <h4>Invoice #{{ $invoice->invoice }}</h4>
                     <div class="invoice-due-note">Due: Immediately</div>
-                    <small class="invoice-date">Date: {{ $invoice->created_at->format('D, M d, Y') }}</small>
+                    <small class="invoice-date">Date: {{ \App\Support\AdminDate::date($invoice->created_at) }}</small>
                 </td>
             </tr>
         </table>

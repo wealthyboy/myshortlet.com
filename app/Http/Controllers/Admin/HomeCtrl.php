@@ -53,7 +53,7 @@ class HomeCtrl extends Controller
         $trend = [];
         for ($date = $from->copy(); $date->lte($to); $date->addDay()) {
             $key = $date->format('Y-m-d');
-            $trend[] = ['date' => $date->format('M j'), 'bookings' => (int) ($daily[$key] ?? 0)];
+            $trend[] = ['date' => $key, 'bookings' => (int) ($daily[$key] ?? 0)];
         }
         return view('admin.index', [
             'days' => $days, 'bookingCount' => $active->count(),

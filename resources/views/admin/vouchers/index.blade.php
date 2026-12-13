@@ -69,7 +69,7 @@
                   <td class="text-left">{{ ucfirst($voucher->type) }}</td>
 
                   <td class="text-left">{{ $voucher->expire() }}</td>
-                  <td class="text-left">{{ $voucher->created_at->diffForHumans() }}</td>
+                  <td class="text-left" data-order="{{ $voucher->created_at }}">{{ \App\Support\AdminDate::timestamp($voucher->created_at) }}</td>
                   <td class="td-actions text-right">
                      <a href="{{ route('vouchers.edit',['voucher'=> $voucher->id])  }} " rel="tooltip" class="btn btn-success btn-simple" data-original-title="" title="Edit">
                         <i class="material-icons">edit</i>

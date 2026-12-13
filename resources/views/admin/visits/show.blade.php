@@ -30,7 +30,7 @@
                             </tr>
                             <tr>
                                 <th>Visited At</th>
-                                <td>{{ $tracking->visited_at }}</td>
+                                <td data-order="{{ $tracking->visited_at }}">{{ \App\Support\AdminDate::timestamp($tracking->visited_at) }}</td>
                             </tr>
 
                             <tr>

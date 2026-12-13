@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin\PowerStats;
 
 use App\Http\Controllers\Controller;
+use App\Support\AdminDate;
 use App\Support\ApartmentMiscellaneousExpenses;
 use App\Support\UtilityStats;
 use Illuminate\Http\Request;
@@ -46,6 +47,10 @@ class ApartmentMiscellaneousController extends Controller
         if (!$request->expectsJson()) return back()->with('success', $message);
 
         $rows = ApartmentMiscellaneousExpenses::forReport('apartment', $data['unit'], $data['start_date'], $data['end_date']);
+        foreach ($rows as $row) {
+            $row->display_date = AdminDate::date($row->expense_date);
+        }
+
         return response()->json(['message' => $message, 'rows' => $rows, 'total' => $rows->sum('amount')], 201);
     }
 }

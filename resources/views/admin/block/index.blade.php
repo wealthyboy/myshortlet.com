@@ -71,8 +71,8 @@
                                     </td>
 
                                     <td>{{ optional($block->apartment)->name ?: 'Deleted apartment' }}</td>
-                                    <td>{{ optional($block->checkin)->format('Y-m-d') }}</td>
-                                    <td>{{ optional($block->checkout)->format('Y-m-d') }}</td>
+                                    <td data-order="{{ $block->checkin }}">{{ \App\Support\AdminDate::date($block->checkin) }}</td>
+                                    <td data-order="{{ $block->checkout }}">{{ \App\Support\AdminDate::date($block->checkout) }}</td>
                                     <td>{{ $block->checkin && $block->checkout ? $block->checkin->diffInDays($block->checkout) : '—' }}</td>
                                    
                                 </tr>

@@ -238,7 +238,7 @@
                                             @endif
                                         </td>
 
-                                        <td>{{ $invoice->created_at->format('Y-m-d') }}</td>
+                                        <td data-order="{{ $invoice->created_at }}">{{ \App\Support\AdminDate::date($invoice->created_at) }}</td>
                                         <td>{{ $invoice->currency ?? '₦' }}{{ number_format($invoice->total) }}</td>
 
                                         <td class="td-actions text-right">

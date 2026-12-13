@@ -21,7 +21,7 @@
                      </tr>
                      <tr>
                         <td><button data-toggle="tooltip" title="Date Added" class="btn btn-info btn-xs"><i class="fa fa-calendar fa-fw"></i></button></td>
-                        <td>{{ $user_reservation->created_at }}</td>
+                        <td>{{ \App\Support\AdminDate::timestamp($user_reservation->created_at) }}</td>
                      </tr>
                      <tr>
                         <td><button data-toggle="tooltip" title="Payment Method" class="btn btn-info btn-xs"><i class="fa fa-credit-card fa-fw"></i></button></td>
@@ -165,8 +165,8 @@
                               <br><small></small>
                            </td>
 
-                           <td>{{ optional($reservation->checkin)->isoFormat('dddd, MMMM Do YYYY') }}</td>
-                           <td class="text-center">{{ optional($reservation->checkout)->isoFormat('dddd, MMMM Do YYYY') }}</td>
+                           <td>{{ \App\Support\AdminDate::date($reservation->checkin) }}</td>
+                           <td class="text-center">{{ \App\Support\AdminDate::date($reservation->checkout) }}</td>
 
 
                            <td class="td-number text-right">

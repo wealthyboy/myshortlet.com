@@ -4,7 +4,7 @@ body{font-family:DejaVu Sans,sans-serif;font-size:9px;color:#1c2934} .summary-ca
 </style></head><body>
 @include('admin.power-stats.pdf-logo')
 <h1>AVM Service Charge — {{$title}}</h1>
-<p>Reporting period: {{$start}} to {{$end}}. All amounts in NGN.</p>
+<p>Reporting period: {{ \App\Support\AdminDate::range($start, $end) }}. All amounts in NGN.</p>
 <h2>Summary</h2>
 <div class="report-section">
 @foreach(['billed'=>'Total Billed','paid'=>'Payments Received','balance'=>'Balance'] as $key=>$label)

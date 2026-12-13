@@ -30,7 +30,7 @@
                      </tr>
                      <tr>
                         <td><button data-toggle="tooltip" title="Date Added" class="btn btn-info btn-xs"><i class="fa fa-calendar fa-fw"></i></button></td>
-                        <td>{{ $user_reservation->created_at }}</td>
+                        <td>{{ \App\Support\AdminDate::timestamp($user_reservation->created_at) }}</td>
                      </tr>
                      <tr>
                         <td><button data-toggle="tooltip" title="Payment Method" class="btn btn-info btn-xs"><i class="fa fa-credit-card fa-fw"></i></button></td>
@@ -103,9 +103,9 @@
                <div class="col-sm-8">
                   <h4 class="card-title">Booking dates</h4>
                   <p class="text-muted" style="margin-bottom: 0;">
-                     {{ optional(optional($user_reservation->reservations->first())->checkin)->format('D, M j Y') }}
+                     {{ \App\Support\AdminDate::date(optional($user_reservation->reservations->first())->checkin) }}
                      &mdash;
-                     {{ optional(optional($user_reservation->reservations->first())->checkout)->format('D, M j Y') }}
+                     {{ \App\Support\AdminDate::date(optional($user_reservation->reservations->first())->checkout) }}
                   </p>
                </div>
                <div class="col-sm-4 text-right">
@@ -127,7 +127,7 @@
       <div class="card">
          <div class="card-content">
             <div class="">
-               <h5 class="card-title">{{ $user_reservation->reservations[0]->extension_date }}</h5>
+               <h5 class="card-title">{{ \App\Support\AdminDate::date($user_reservation->reservations[0]->extension_date) }}</h5>
             </div>
          </div>
       </div>
@@ -197,8 +197,8 @@
                               <br><small></small>
                            </td>
 
-                           <td>{{ optional($reservation->checkin)->isoFormat('dddd, MMMM Do YYYY') }}</td>
-                           <td class="text-center">{{ optional($reservation->checkout)->isoFormat('dddd, MMMM Do YYYY') }}</td>
+                           <td>{{ \App\Support\AdminDate::date($reservation->checkin) }}</td>
+                           <td class="text-center">{{ \App\Support\AdminDate::date($reservation->checkout) }}</td>
 
 
                            <td class="td-number text-right">

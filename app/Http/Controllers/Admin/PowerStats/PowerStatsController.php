@@ -3,6 +3,7 @@ namespace App\Http\Controllers\Admin\PowerStats;
 
 use App\Http\Controllers\Controller;
 use App\Services\PowerStats\PowerImporter;
+use App\Support\AdminDate;
 use App\Support\ApartmentMiscellaneousExpenses;
 use App\Support\ServiceChargeBalance;
 use App\Support\UtilityStats;
@@ -221,7 +222,11 @@ class PowerStatsController extends Controller
             return response()->json([
                 'message' => 'Electricity bill saved.',
                 'in_period' => $data['bill_date'] >= $start && $data['bill_date'] <= $end,
-                'bill' => $data + ['id' => $billId, 'delete_url' => route('admin.utility-stats.electricity-bill.delete', $billId)],
+                'bill' => $data + [
+                    'id' => $billId,
+                    'display_date' => AdminDate::date($data['bill_date']),
+                    'delete_url' => route('admin.utility-stats.electricity-bill.delete', $billId),
+                ],
                 'totals' => compact('bill', 'diesel', 'misc', 'expenditure', 'balance'),
             ], 201);
         }
@@ -308,6 +313,7 @@ class PowerStatsController extends Controller
                 'in_period' => $inPeriod,
                 'purchase' => [
                     'id' => $id, 'purchase_date' => $data['purchase_date'], 'litres' => $data['litres'] ?? null,
+                    'display_date' => AdminDate::date($data['purchase_date']),
                     'total_cost' => $data['total_cost'], 'supplier' => $data['supplier'] ?? null,
                     'receipt_url' => isset($data['receipt_path']) ? route('admin.utility-stats.receipt', $id) : null,
                     'receipts' => $this->dieselReceiptLinks((object) (['id' => $id] + $data)),

@@ -124,7 +124,7 @@
                 </td>
                 <td align="right">
                     <h4 style="margin-bottom: 0px;">Receipt #{{ $invoice->invoice ?? 'INV-0001' }}</h4>
-                    <small>Date: {{ $invoice->created_at->format('D, M d, Y') }}</small>
+                    <small>Date: {{ \App\Support\AdminDate::date($invoice->created_at) }}</small>
                 </td>
             </tr>
         </table>
@@ -165,8 +165,8 @@
                 $price = floatval($item->price);
                 $total = $qty * $price;
                 $subTotal += $total;
-                $checkin = $item->checkin ? \Carbon\Carbon::parse($item->checkin)->format('D, M d, Y') : '';
-                $checkout = $item->checkout ? \Carbon\Carbon::parse($item->checkout)->format('D, M d, Y') : '';
+                $checkin = \App\Support\AdminDate::date($item->checkin);
+                $checkout = \App\Support\AdminDate::date($item->checkout);
                 $nights = $qty > 0 ? "{$qty} night" . ($qty > 1 ? 's' : '') : '';
                 @endphp
                 <tr>

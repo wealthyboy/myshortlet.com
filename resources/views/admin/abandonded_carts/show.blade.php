@@ -27,7 +27,7 @@
                             </tr>
                             <tr>
                                 <th>Visited At</th>
-                                <td>{{ $cart->visited_at }}</td>
+                                <td data-order="{{ $cart->visited_at }}">{{ \App\Support\AdminDate::timestamp($cart->visited_at) }}</td>
                             </tr>
                             <tr>
                                 <th>Apartment</th>

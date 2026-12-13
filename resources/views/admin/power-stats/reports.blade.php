@@ -22,7 +22,7 @@
  </div>
  <div class="ur-panel ur-monthly-summary">
   <div class="ur-monthly-header">
-   <div><h4 style="font-weight:700;margin:0 0 7px">{{ \Carbon\Carbon::parse($start)->format('F Y') }} — Owner's Utility Summary</h4><p class="ur-muted" style="margin:0">{{ $start }} to {{ $end }} · All figures follow the selected month.</p></div>
+   <div><h4 style="font-weight:700;margin:0 0 7px">{{ \Carbon\Carbon::parse($start)->format('F Y') }} — Owner's Utility Summary</h4><p class="ur-muted" style="margin:0">{{ \App\Support\AdminDate::range($start, $end) }} · All figures follow the selected month.</p></div>
    <form method="GET" action="{{ route('admin.utility-stats.index') }}" class="ur-monthly-picker"><label for="ur-summary-month">Month</label><input id="ur-summary-month" class="form-control" type="month" name="month" value="{{ $month }}"><button class="btn btn-primary" type="submit">View Details</button></form>
   </div>
   <div class="ur-monthly-cards">
@@ -49,7 +49,7 @@
    <tbody>
     @forelse($reports as $report)
      <tr><td><strong>{{$report->title}}</strong><div class="ur-muted">{{str_replace('_',' ',ucwords($report->scope,'_'))}}</div></td>
-     <td class="ur-period">{{$report->start_date}} — {{$report->end_date}}</td><td>{{number_format($report->transaction_count)}}</td>
+     <td class="ur-period">{{ \App\Support\AdminDate::range($report->start_date, $report->end_date) }}</td><td>{{number_format($report->transaction_count)}}</td>
      <td class="ur-money">₦{{number_format($report->electricity_vended,2)}}</td>
      @php
         $expenses = round(($report->diesel_total ?? 0) + ($report->misc_total ?? 0) + ($report->bill_total ?? 0), 2);
@@ -57,7 +57,7 @@
      @endphp
      <td class="ur-money">₦{{number_format($expenses, 2)}}</td>
      <td class="ur-money {{$balance > 0 ? 'text-success' : ($balance < 0 ? 'text-danger' : '')}}">₦{{number_format($balance, 2)}}</td>
-     <td>{{$report->created_at}}</td>
+     <td>{{ \App\Support\AdminDate::timestamp($report->created_at) }}</td>
      <td><div class="ur-actions">
       <a class="btn btn-sm btn-info" href="{{route('admin.utility-stats.reports.download',$report->id)}}">Download PDF</a>
       <form method="POST" action="{{route('admin.utility-stats.reports.delete',$report->id)}}" data-confirm="{{ $report->scope === 'owner' ? 'Permanently delete this saved report and all diesel purchases, receipts, and owner miscellaneous expenses in its date range? Future reports for these dates will no longer include them.' : ($report->scope === 'apartment' ? 'Permanently delete this report and all miscellaneous expenses for this apartment in its date range? Future reports for these dates will no longer include them.' : 'Permanently delete this saved report? Source records will remain.') }}" onsubmit="return confirm(this.dataset.confirm);">@csrf @method('DELETE')<button type="submit" class="btn btn-sm btn-danger">Delete</button></form>

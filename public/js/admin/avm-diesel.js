@@ -53,7 +53,7 @@
         const row = rows.insertRow();
         row.dataset.date = purchase.purchase_date;
         row.dataset.id = purchase.id;
-        [purchase.purchase_date, purchase.litres, money(purchase.total_cost), purchase.supplier].forEach(
+        [purchase.display_date || purchase.purchase_date, purchase.litres, money(purchase.total_cost), purchase.supplier].forEach(
             value => { row.insertCell().textContent = value == null ? '' : value; }
         );
         const cell = row.insertCell();

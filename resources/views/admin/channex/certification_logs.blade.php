@@ -145,7 +145,7 @@
                                     $updateCount = count($availabilityValues) + count($restrictionValues);
                                 @endphp
                                 <tr>
-                                    <td><span class="channex-log-id">#{{ $log->id }}</span><span class="channex-log-time">{{ optional($log->created_at)->format('M j, Y') }}<br>{{ optional($log->created_at)->format('g:i:s A') }}</span></td>
+                                    <td><span class="channex-log-id">#{{ $log->id }}</span><span class="channex-log-time">{{ \App\Support\AdminDate::timestamp($log->created_at) }}</span></td>
                                     <td><span class="channex-log-source">{{ ucwords(str_replace('_', ' ', $log->source)) }}</span><span class="channex-log-scenario">{{ $log->scenario ?: 'General activity' }}{{ $testNumber ? ' · Test '.$testNumber : '' }}</span></td>
                                     <td class="channex-log-property"><strong>Property {{ $log->property_id ?: '—' }}{{ $log->apartment_id ? ' · Apartment '.$log->apartment_id : '' }}</strong><small title="{{ $propertyUuid ?: 'No property UUID' }}">{{ $propertyUuid ?: 'No property UUID recorded' }}</small></td>
                                     <td><span class="channex-status {{ $log->status === 'success' ? 'is-success' : 'is-failed' }}">{{ $log->status }}</span><span class="channex-result-meta">{{ $log->source === 'full_sync' ? data_get($requestPayload, 'days', 500).'-day full sync' : $updateCount.' update(s)' }} · {{ count($taskIds) }} task ID(s)</span></td>

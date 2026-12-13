@@ -54,7 +54,7 @@
 
                                     <td class="text-left">{{ $activity->user->name }}</td>
                                     <td class="">{{ $activity->user->name .' '.$activity->action }}</td>
-                                    <td>{{  $activity->created_at }}</td>
+                                    <td data-order="{{ $activity->created_at }}">{{ \App\Support\AdminDate::timestamp($activity->created_at) }}</td>
 
 
 
