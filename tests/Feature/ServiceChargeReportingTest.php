@@ -231,6 +231,12 @@ class ServiceChargeReportingTest extends TestCase
         $this->assertSame(2, $totals['C2FLOOR1']['transactions']);
         $this->assertEquals(2400, $totals['C2FLOOR1']['amount']);
 
+        $registeredApartments = \App\Support\UtilityStats::UNITS;
+        $withoutVending = $apartmentDetails->viewData('apartmentsWithoutVending');
+        $this->assertSame(array_diff_key($registeredApartments, ['C2FLOOR1' => true, 'C2FLOOR3' => true]), $withoutVending);
+        $apartmentDetails->assertSeeInOrder(['Apartments that vended electricity', 'CM4 — Black-Onyx', 'Apartments that did not vend electricity', 'Nor'])
+            ->assertSee('20 apartments with no recorded purchases for this period');
+
         $unit = route('admin.utility-stats.details', ['metric' => 'transactions'] + $month + [
             'start_date' => '2025-12-01', 'end_date' => '2025-12-31', 'unit' => 'C2FLOOR1',
         ]);
@@ -242,6 +248,10 @@ class ServiceChargeReportingTest extends TestCase
         $empty = $this->get(route('admin.utility-stats.index', ['month' => '2025-11']))->assertOk();
         $this->assertSame(0, (int) $empty->viewData('monthly')->transactions);
         $this->assertSame(0, $empty->viewData('apartmentCount'));
+        $emptyDetails = $this->get(route('admin.utility-stats.details', ['metric' => 'apartments', 'month' => '2025-11']))
+            ->assertOk()->assertSee('No apartments had synced electricity purchases for this period.')
+            ->assertSee('22 apartments with no recorded purchases for this period');
+        $this->assertSame($registeredApartments, $emptyDetails->viewData('apartmentsWithoutVending'));
     }
 
     public function test_electricity_transactions_trim_readings_and_show_period_totals_across_pages(): void

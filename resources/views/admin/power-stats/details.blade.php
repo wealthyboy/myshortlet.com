@@ -36,5 +36,28 @@
             @endif
         </div>
     </section>
+
+    @if($metric === 'apartments')
+        <section class="card" aria-labelledby="apartments-without-vending">
+            <div class="card-body">
+                <h4 id="apartments-without-vending">Apartments that did not vend electricity</h4>
+                <p class="electricity-detail-period">{{ count($apartmentsWithoutVending) }} {{ \Illuminate\Support\Str::plural('apartment', count($apartmentsWithoutVending)) }} with no recorded purchases for this period</p>
+                @if($apartmentsWithoutVending)
+                    <div class="us-table">
+                        <table class="table table-striped" aria-labelledby="apartments-without-vending">
+                            <thead><tr><th scope="col">Apartment code</th><th scope="col">Apartment name</th></tr></thead>
+                            <tbody>
+                                @foreach($apartmentsWithoutVending as [$code, $name])
+                                    <tr><th scope="row">{{ $code }}</th><td>{{ $name }}</td></tr>
+                                @endforeach
+                            </tbody>
+                        </table>
+                    </div>
+                @else
+                    <p>Every apartment recorded electricity purchases for this period.</p>
+                @endif
+            </div>
+        </section>
+    @endif
 </div>
 @endsection

@@ -165,8 +165,9 @@ class PowerStatsController extends Controller
             $data = compact('byMeter');
         } elseif ($metric === 'apartments') {
             $apartmentsVended = UtilityStats::vendingByApartment($start, $end);
+            $apartmentsWithoutVending = array_diff_key(UtilityStats::UNITS, $apartmentsVended->all());
             $title = 'Apartments that vended electricity';
-            $data = compact('apartmentsVended');
+            $data = compact('apartmentsVended', 'apartmentsWithoutVending');
         } else {
             $title = 'Electricity transactions';
             $filters = $request->validate(['unit' => 'nullable|string|max:100']);
