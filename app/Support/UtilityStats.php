@@ -23,6 +23,11 @@ class UtilityStats
         'DFLOOR1'=>['DM1','Du-Louvre'], 'DFLOOR3'=>['DM2','Theodora'],
     ];
 
+    public const COMMERCIAL_UNITS = [
+        'BOUTIQUE' => 'Boutique',
+        'RESTAURANT' => 'Restaurant',
+    ];
+
     public static function normalized($value)
     {
         $key = strtoupper(trim((string) $value));
@@ -79,14 +84,26 @@ class UtilityStats
 
     public static function vendingByApartment(string $start, string $end): Collection
     {
-        return self::transactions($start, $end, 'all_apartments')
+        return self::vendingByUnit(self::transactions($start, $end, 'all_apartments'), self::UNITS);
+    }
+
+    public static function vendingByCommercialUnit(string $start, string $end): Collection
+    {
+        $transactions = self::whereUnitLabels(self::transactions($start, $end), array_keys(self::COMMERCIAL_UNITS));
+
+        return self::vendingByUnit($transactions, self::COMMERCIAL_UNITS);
+    }
+
+    private static function vendingByUnit(Builder $transactions, array $units): Collection
+    {
+        return $transactions
             ->selectRaw('account, external_label, COUNT(*) AS transactions, SUM(amount) AS amount, SUM(cost) AS cost, SUM(kwh) AS kwh')
             ->groupBy('account', 'external_label')
             ->get()
-            ->groupBy(static function ($row) {
+            ->groupBy(static function ($row) use ($units) {
                 $account = self::normalized($row->account);
 
-                return isset(self::UNITS[$account]) ? $account : self::normalized($row->external_label);
+                return isset($units[$account]) ? $account : self::normalized($row->external_label);
             })
             ->map(static function ($rows) {
                 return [
@@ -99,26 +116,33 @@ class UtilityStats
             ->sortKeys();
     }
 
+    public static function recentUnitTransactions(string $unit, string $end, int $limit): Collection
+    {
+        $query = DB::table('power_transactions')->where('token_date', '<=', $end.' 23:59:59');
+
+        return self::whereUnitLabels($query, $unit === 'C2FLOOR1' ? [$unit, 'C2FLOOOR1'] : [$unit])
+            ->orderByDesc('token_date')->orderByDesc('id')->limit($limit)
+            ->get(['token_date', 'meter_number', 'amount', 'kwh']);
+    }
+
     public static function transactions($start, $end, $scope = 'owner', $unit = null)
     {
         $query = DB::table('power_transactions')->where('token_date','>=',$start.' 00:00:00')->where('token_date','<=',$end.' 23:59:59');
         if ($scope === 'apartment') {
             $unit = self::normalized($unit);
             if (!array_key_exists($unit, self::UNITS)) abort(422, 'Select an apartment.');
-            $labels = [$unit];
-            if ($unit === 'C2FLOOR1') $labels[] = 'C2FLOOOR1';
-            $query->where(function ($q) use ($labels) {
-                $q->whereIn(DB::raw('UPPER(TRIM(external_label))'), $labels)
-                  ->orWhereIn(DB::raw('UPPER(TRIM(account))'), $labels);
-            });
+            self::whereUnitLabels($query, $unit === 'C2FLOOR1' ? [$unit, 'C2FLOOOR1'] : [$unit]);
         } elseif ($scope === 'all_apartments') {
-            $labels = array_keys(self::UNITS);
-            $labels[] = 'C2FLOOOR1';
-            $query->where(function ($q) use ($labels) {
-                $q->whereIn(DB::raw('UPPER(TRIM(external_label))'), $labels)
-                  ->orWhereIn(DB::raw('UPPER(TRIM(account))'), $labels);
-            });
+            self::whereUnitLabels($query, [...array_keys(self::UNITS), 'C2FLOOOR1']);
         }
         return $query;
+    }
+
+    private static function whereUnitLabels(Builder $query, array $labels): Builder
+    {
+        return $query->where(function (Builder $query) use ($labels) {
+            $query->whereIn(DB::raw('UPPER(TRIM(external_label))'), $labels)
+                  ->orWhereIn(DB::raw('UPPER(TRIM(account))'), $labels);
+        });
     }
 }

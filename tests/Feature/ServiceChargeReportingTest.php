@@ -195,7 +195,10 @@ class ServiceChargeReportingTest extends TestCase
             array_replace($purchase, ['source_key' => 'december-le-maison']),
             array_replace($purchase, ['source_key' => 'december-le-maison-alias', 'meter_number' => 'M-2', 'account' => ' c2flooor1 ', 'external_label' => ' c2flooor1 ']),
             array_replace($purchase, ['source_key' => 'december-black-onyx', 'account' => null, 'external_label' => 'C2FLOOR3']),
-            array_replace($purchase, ['source_key' => 'december-boutique', 'account' => 'BOUTIQUE', 'external_label' => 'BOUTIQUE']),
+            array_replace($purchase, ['source_key' => 'december-boutique', 'account' => 'BOUTIQUE', 'external_label' => 'BOUTIQUE', 'meter_number' => 'BOUTIQUE-METER']),
+            array_replace($purchase, ['source_key' => 'october-restaurant', 'account' => null, 'external_label' => ' restaurant ', 'meter_number' => 'RESTAURANT-METER', 'token_date' => '2025-10-08 10:00:00']),
+            array_replace($purchase, ['source_key' => 'october-nor-first', 'account' => 'AFLOOR3', 'external_label' => 'AFLOOR3', 'meter_number' => 'NOR-OLDER', 'token_date' => '2025-10-01 09:00:00']),
+            array_replace($purchase, ['source_key' => 'october-nor-last', 'account' => 'AFLOOR3', 'external_label' => 'AFLOOR3', 'meter_number' => 'NOR-LATEST', 'token_date' => '2025-10-10 10:00:00']),
             array_replace($purchase, ['source_key' => 'january-nor', 'account' => 'AFLOOR3', 'external_label' => 'AFLOOR3', 'token_date' => '2026-01-01 00:00:00', 'payment_ref' => 'JANUARY-PURCHASE']),
         ]);
 
@@ -224,7 +227,9 @@ class ServiceChargeReportingTest extends TestCase
 
         $apartmentDetails = $this->get($apartments)->assertOk()
             ->assertSee('Apartments that vended electricity')->assertSee('2 apartments')
-            ->assertSee('CM2 — Le-Maison')->assertSee('CM4 — Black-Onyx')->assertDontSee('BOUTIQUE')
+            ->assertSee('CM2 — Le-Maison')->assertSee('CM4 — Black-Onyx')
+            ->assertSee('Commercial units')->assertSee('Boutique')->assertSee('Restaurant')
+            ->assertSee('<dialog id="unit-history-dialog"', false)
             ->assertDontSee('DECEMBER-PURCHASE')->assertDontSee('Report filters');
         $totals = $apartmentDetails->viewData('apartmentsVended');
         $this->assertSame(['C2FLOOR1', 'C2FLOOR3'], $totals->keys()->all());
@@ -237,10 +242,29 @@ class ServiceChargeReportingTest extends TestCase
         $apartmentDetails->assertSeeInOrder(['Apartments that vended electricity', 'CM4 — Black-Onyx', 'Apartments that did not vend electricity', 'Nor'])
             ->assertSee('20 apartments with no recorded purchases for this period');
 
+        $commercialVending = $apartmentDetails->viewData('commercialVending');
+        $this->assertSame(1, $commercialVending['BOUTIQUE']['transactions']);
+        $this->assertFalse($commercialVending->has('RESTAURANT'));
+
+        $historyUrl = static fn (string $account) => route('admin.utility-stats.unit-history', [
+            'unit' => $account, 'end_date' => '2025-12-31',
+        ]);
+        foreach (['AFLOOR3', 'C2FLOOR1', 'BOUTIQUE', 'RESTAURANT'] as $account) {
+            $apartmentDetails->assertSee($historyUrl($account));
+        }
+        $this->getJson($historyUrl('AFLOOR3'))->assertOk()->assertJsonStructure(['html'])->assertSeeInOrder(['NOR-LATEST', 'NOR-OLDER'])
+            ->assertSee('10th October 2025')->assertDontSee('1st January 2026')->assertDontSee('BOUTIQUE-METER');
+        $this->get($historyUrl('C2FLOOR1'))->assertOk()->assertSee('M-1')->assertSee('M-2');
+        $this->get($historyUrl('BOUTIQUE'))->assertOk()->assertSee('BOUTIQUE-METER')->assertDontSee('RESTAURANT-METER');
+        $this->get($historyUrl('RESTAURANT'))->assertOk()->assertSee('RESTAURANT-METER')->assertDontSee('BOUTIQUE-METER');
+        $this->get($historyUrl('AFLOOR1'))->assertOk()->assertSee('No electricity purchases recorded through 31st December 2025.');
+        $this->get($historyUrl('UNKNOWN'))->assertNotFound();
+        $this->getJson(route('admin.utility-stats.unit-history', ['unit' => 'AFLOOR3', 'end_date' => '2025-02-30']))
+            ->assertUnprocessable()->assertJsonValidationErrors('end_date');
+
         $unit = route('admin.utility-stats.details', ['metric' => 'transactions'] + $month + [
             'start_date' => '2025-12-01', 'end_date' => '2025-12-31', 'unit' => 'C2FLOOR1',
         ]);
-        $apartmentDetails->assertSee($unit);
         $unitTransactions = $this->get($unit)->assertOk()->assertSee('CM2 — Le-Maison')
             ->assertDontSee('C2FLOOR3')->viewData('transactions');
         $this->assertSame(2, $unitTransactions->total());

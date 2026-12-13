@@ -166,8 +166,9 @@ class PowerStatsController extends Controller
         } elseif ($metric === 'apartments') {
             $apartmentsVended = UtilityStats::vendingByApartment($start, $end);
             $apartmentsWithoutVending = array_diff_key(UtilityStats::UNITS, $apartmentsVended->all());
+            $commercialVending = UtilityStats::vendingByCommercialUnit($start, $end);
             $title = 'Apartments that vended electricity';
-            $data = compact('apartmentsVended', 'apartmentsWithoutVending');
+            $data = compact('apartmentsVended', 'apartmentsWithoutVending', 'commercialVending');
         } else {
             $title = 'Electricity transactions';
             $filters = $request->validate(['unit' => 'nullable|string|max:100']);
@@ -181,6 +182,22 @@ class PowerStatsController extends Controller
         }
 
         return view('admin.power-stats.details', $data + compact('metric', 'title', 'month', 'start', 'end', 'unit'));
+    }
+
+    public function unitHistory(Request $request, string $unit)
+    {
+        $unit = UtilityStats::normalized($unit);
+        if (!isset(UtilityStats::UNITS[$unit]) && !isset(UtilityStats::COMMERCIAL_UNITS[$unit])) {
+            return response()->json(['message' => 'Unknown electricity unit.'], 404);
+        }
+
+        $end = $request->validate(['end_date' => 'required|date_format:Y-m-d'])['end_date'];
+        $limit = 10;
+        $transactions = UtilityStats::recentUnitTransactions($unit, $end, $limit);
+        $history = view('admin.power-stats.unit-history', compact('transactions', 'end', 'limit'));
+
+        return response()->json(['html' => $history->render()])
+            ->header('Cache-Control', 'private, no-store');
     }
 
     public function index(Request $request)
