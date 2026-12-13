@@ -1,0 +1,68 @@
+<?php
+
+namespace App\Support;
+
+use Illuminate\Http\UploadedFile;
+use Illuminate\Validation\ValidationException;
+
+final class UtilityExpenseReceipts
+{
+    public const LIST_RULE = 'nullable|array|max:10';
+    public const FILE_RULE = 'required|file|mimes:pdf,jpg,jpeg,png|max:10240';
+
+    public static function forExpense(?object $expense): array
+    {
+        if (empty($expense->receipt_path)) {
+            return [];
+        }
+
+        return array_merge(
+            [['path' => $expense->receipt_path, 'name' => $expense->receipt_name ?: 'receipt']],
+            json_decode($expense->receipt_attachments ?? '[]', true) ?? []
+        );
+    }
+
+    public static function links(string $kind, object $expense): array
+    {
+        $links = [];
+        foreach (self::forExpense($expense) as $index => $file) {
+            $route = $kind === 'diesel' ? 'admin.utility-stats.receipt' : 'admin.utility-stats.expenses.receipt';
+            $parameters = ['id' => $expense->id] + ($kind === 'diesel' ? [] : ['kind' => $kind]);
+            if ($index) {
+                $parameters['attachment'] = $index;
+            }
+            $links[] = ['name' => $file['name'], 'url' => route($route, $parameters)];
+        }
+
+        return $links;
+    }
+
+    public static function store(array $uploads, array &$storedPaths, array $existing = [], string $field = 'receipts'): array
+    {
+        if (count($uploads) + count($existing) > 10) {
+            throw ValidationException::withMessages([$field => 'An entry can have up to 10 receipts.']);
+        }
+        if (array_sum(array_map(static fn (UploadedFile $file) => $file->getSize(), $uploads)) > 10 * 1024 * 1024) {
+            throw ValidationException::withMessages([$field => 'Receipts must be 10 MB or less per upload.']);
+        }
+
+        foreach ($uploads as $file) {
+            $path = $file->store('utility-stats/expense-receipts', 'local');
+            abort_unless($path, 500, 'Unable to save receipt.');
+            $storedPaths[] = $path;
+            $existing[] = ['path' => $path, 'name' => mb_substr($file->getClientOriginalName(), 0, 255)];
+        }
+
+        if (!$existing) {
+            return [];
+        }
+
+        return [
+            'receipt_path' => $existing[0]['path'],
+            'receipt_name' => $existing[0]['name'],
+            'receipt_attachments' => count($existing) > 1
+                ? json_encode(array_slice($existing, 1), JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE)
+                : null,
+        ];
+    }
+}

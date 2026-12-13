@@ -318,7 +318,7 @@ class ServiceChargeReportingTest extends TestCase
         $period = ['report_start_date' => '2026-03-01', 'report_end_date' => '2026-03-31'];
         $purchase = ['purchase_date' => '2026-03-06', 'total_cost' => 150, 'supplier' => 'Fixture'];
         $this->get(route('admin.utility-stats.create', ['start_date' => '2026-03-01', 'end_date' => '2026-03-31']))
-            ->assertOk()->assertSee('data-us-diesel-form', false)->assertSee('avm-diesel.js', false);
+            ->assertOk()->assertSee('Save Diesel Purchase')->assertSee('avm-utility-expenses.js', false);
         $this->postJson($url, $period + ['purchase_date' => '2026-03-06'])->assertUnprocessable()->assertJsonValidationErrors('total_cost');
         $this->postJson($url, $purchase + ['report_start_date' => '2026-03-01'])->assertUnprocessable()->assertJsonValidationErrors('report_end_date');
         $saved = $this->post($url, $period + $purchase + [
@@ -336,6 +336,103 @@ class ServiceChargeReportingTest extends TestCase
         $this->assertDatabaseCount('power_diesel_purchases', 3);
         auth()->logout();
         $this->getJson($saved->json('purchase.receipt_url'))->assertNotFound();
+    }
+
+    public function test_utility_expenses_accept_receipts_and_delete_only_the_selected_entry(): void
+    {
+        $this->prepareElectricityReport();
+        $range = ['start_date' => '2026-03-01', 'end_date' => '2026-03-31'];
+        $period = ['report_start_date' => $range['start_date'], 'report_end_date' => $range['end_date']];
+        $png = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jGZkAAAAASUVORK5CYII=');
+        $receipt = static fn ($name) => UploadedFile::fake()->createWithContent($name, $png);
+        $bill = $this->post(route('admin.utility-stats.electricity-bill'), $period + [
+            'bill_date' => '2026-03-06', 'amount' => 50, 'description' => 'EKEDC fixture',
+            'receipts' => [$receipt('bill.png')],
+        ], ['Accept' => 'application/json'])->assertCreated()->assertJsonPath('totals.bill', 50);
+        $this->assertStringContainsString('bill.png', $bill->json('row_html'));
+        $billId = $bill->json('bill.id');
+
+        $diesel = $this->post(route('admin.utility-stats.diesel'), $period + [
+            'purchase_date' => '2026-03-06', 'total_cost' => 75,
+            'receipts' => [$receipt('diesel-first.png'), $receipt('diesel-second.png')],
+        ], ['Accept' => 'application/json'])->assertCreated()->assertJsonPath('totals.expenditure', 125);
+        $this->get($diesel->json('purchase.receipts.1.url'))->assertDownload('diesel-second.png');
+
+        $this->post(route('admin.utility-stats.miscellaneous'), [
+            'expense_date' => '2026-03-06',
+            'items' => [
+                ['description' => 'Repair fixture', 'amount' => 25, 'receipts' => [$receipt('repair.png')]],
+                ['description' => 'Keep fixture', 'amount' => 10, 'receipts' => [$receipt('keep.png')]],
+            ],
+        ])->assertRedirect();
+        $expense = DB::table('power_miscellaneous_expenses')->where('description', 'Repair fixture')->first();
+        $other = DB::table('power_miscellaneous_expenses')->where('description', 'Keep fixture')->first();
+        $billParameters = ['kind' => 'electricity-bill', 'id' => $billId];
+        $miscParameters = ['kind' => 'miscellaneous', 'id' => $expense->id];
+        $dieselParameters = ['kind' => 'diesel', 'id' => $diesel->json('purchase.id')];
+
+        $this->post(route('admin.utility-stats.expenses.attach', $billParameters), [
+            'receipts' => [$receipt('bill-later.png')],
+        ])->assertRedirect()->assertSessionHas('success', 'Receipts attached.');
+        $this->get($bill->json('bill.receipts.0.url'))->assertDownload('bill.png');
+        $this->get(route('admin.utility-stats.expenses.receipt', $billParameters + ['attachment' => 1]))
+            ->assertDownload('bill-later.png');
+        $this->get(route('admin.utility-stats.expenses.receipt', $miscParameters))->assertDownload('repair.png');
+
+        $this->get(route('admin.utility-stats.create', $range))->assertOk()
+            ->assertSeeInOrder(['Electricity Bills', 'Diesel Purchases', 'Miscellaneous Expenses', 'Electricity Transactions', 'Report filters'])
+            ->assertSee('bill-later.png')->assertSee('diesel-second.png')->assertSee('repair.png')
+            ->assertSee('Preview Report')->assertDontSee('Electricity by meter')->assertDontSee("Owner's Utility Summary");
+        $billRow = DB::table('power_utility_bills')->find($billId);
+        $dieselRow = DB::table('power_diesel_purchases')->find($dieselParameters['id']);
+        foreach ([$billRow, $dieselRow, $expense] as $row) {
+            Storage::disk('local')->assertExists($row->receipt_path);
+        }
+
+        $this->deleteJson(route('admin.utility-stats.expenses.delete', $billParameters), $period)
+            ->assertOk()->assertJsonPath('totals.expenditure', 110);
+        $this->deleteJson(route('admin.utility-stats.expenses.delete', $dieselParameters), $period)
+            ->assertOk()->assertJsonPath('totals.expenditure', 35);
+        $this->deleteJson(route('admin.utility-stats.expenses.delete', $miscParameters), $period)
+            ->assertOk()->assertJsonPath('totals.expenditure', 10);
+        $this->assertDatabaseMissing('power_utility_bills', ['id' => $billId]);
+        $this->assertDatabaseMissing('power_diesel_purchases', ['id' => $dieselParameters['id']]);
+        $this->assertDatabaseMissing('power_miscellaneous_expenses', ['id' => $expense->id]);
+        $this->assertDatabaseHas('power_miscellaneous_expenses', ['id' => $other->id]);
+        Storage::disk('local')->assertExists($other->receipt_path);
+        foreach ([$billRow, $dieselRow, $expense] as $row) {
+            foreach (\App\Support\UtilityExpenseReceipts::forExpense($row) as $file) {
+                Storage::disk('local')->assertMissing($file['path']);
+            }
+        }
+
+        auth()->logout();
+        $this->getJson(route('admin.utility-stats.expenses.receipt', ['kind' => 'miscellaneous', 'id' => $other->id]))
+            ->assertNotFound();
+    }
+
+    public function test_utility_report_preview_returns_the_pdf_before_a_report_is_saved(): void
+    {
+        $this->prepareElectricityReport();
+        DB::table('power_transactions')->insert([
+            'source_key' => 'preview-fixture', 'token_date' => '2026-03-15 12:00:00',
+            'account' => 'AFLOOR1', 'amount' => 1200, 'kwh' => 2.5,
+        ]);
+        $range = ['scope' => 'apartment', 'unit' => 'AFLOOR1', 'start_date' => '2026-03-01', 'end_date' => '2026-03-31'];
+
+        $preview = $this->get(route('admin.utility-stats.reports.preview', $range))
+            ->assertOk()->assertHeader('content-type', 'application/pdf');
+        $this->assertStringContainsString('inline', $preview->headers->get('Content-Disposition'));
+        $this->assertStringStartsWith('%PDF', $preview->getContent());
+        $this->assertDatabaseCount('power_saved_reports', 0);
+        $this->assertSame([], Storage::disk('local')->allFiles('utility-stats/generated'));
+        $this->getJson(route('admin.utility-stats.reports.preview', array_replace($range, ['end_date' => '2026-02-01'])))
+            ->assertUnprocessable()->assertJsonValidationErrors('end_date');
+
+        $this->post(route('admin.utility-stats.reports.store'), $range)->assertRedirect(route('admin.utility-stats.index'));
+        $this->assertDatabaseHas('power_saved_reports', [
+            'scope' => 'apartment', 'unit' => 'AFLOOR1', 'transaction_count' => 1, 'electricity_vended' => 1200,
+        ]);
     }
 
     public function test_apartment_electricity_pdfs_include_ledger_balance_and_year_to_date_credits(): void
@@ -462,7 +559,7 @@ class ServiceChargeReportingTest extends TestCase
         $report = ['title' => 'Fixture', 'scope' => 'owner'] + $range;
         $id = DB::table('power_saved_reports')->insertGetId($report + ['file_path' => 'target.pdf']);
         $other = DB::table('power_saved_reports')->insertGetId($report + ['file_path' => 'overlapping.pdf']);
-        foreach (['target.pdf', 'overlapping.pdf', 'diesel/a.png', 'diesel/keep.png'] as $path) {
+        foreach (['target.pdf', 'overlapping.pdf', 'diesel/a.png', 'diesel/keep.png', 'misc/a.png', 'misc/keep.png'] as $path) {
             Storage::disk('local')->put($path, 'fixture');
         }
         DB::table('power_diesel_purchases')->insert([
@@ -470,8 +567,8 @@ class ServiceChargeReportingTest extends TestCase
             ['purchase_date' => '2026-04-01', 'total_cost' => 6, 'receipt_path' => 'diesel/keep.png'],
         ]);
         DB::table('power_miscellaneous_expenses')->insert([
-            ['expense_date' => '2026-03-01', 'amount' => 5, 'description' => 'Remove'],
-            ['expense_date' => '2026-02-28', 'amount' => 6, 'description' => 'Keep'],
+            ['expense_date' => '2026-03-01', 'amount' => 5, 'description' => 'Remove', 'receipt_path' => 'misc/a.png'],
+            ['expense_date' => '2026-02-28', 'amount' => 6, 'description' => 'Keep', 'receipt_path' => 'misc/keep.png'],
         ]);
         DB::table('power_utility_bills')->insert(['bill_date' => '2026-03-15', 'amount' => 10]);
         DB::table('power_transactions')->insert(['source_key' => 'fixture', 'token_date' => '2026-03-15 12:00:00']);
@@ -488,8 +585,8 @@ class ServiceChargeReportingTest extends TestCase
         $this->assertDatabaseCount('power_utility_bills', 1);
         $this->assertDatabaseCount('power_transactions', 1);
         $this->assertDatabaseCount('apartment_miscellaneous_expenses', 1);
-        Storage::disk('local')->assertMissing(['target.pdf', 'diesel/a.png']);
-        Storage::disk('local')->assertExists(['overlapping.pdf', 'diesel/keep.png']);
+        Storage::disk('local')->assertMissing(['target.pdf', 'diesel/a.png', 'misc/a.png']);
+        Storage::disk('local')->assertExists(['overlapping.pdf', 'diesel/keep.png', 'misc/keep.png']);
     }
 
     public function test_deleting_individual_reports_removes_only_that_apartments_period_expenses(): void
@@ -569,6 +666,7 @@ class ServiceChargeReportingTest extends TestCase
         (new \CreatePowerStatsTables)->up();
         (new \ExtendUtilityStatsTables)->up();
         (require database_path('migrations/2026_12_02_170000_add_utility_owner_summary_fields.php'))->up();
+        (require database_path('migrations/2026_12_13_130000_add_utility_expense_receipts.php'))->up();
         $user = new User(['name' => 'Reporting admin', 'email' => 'reporting@example.test']);
         $user->id = 1;
         $user->setRelation('users_permission', new \App\Models\UserPermission);
