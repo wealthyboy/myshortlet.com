@@ -97,7 +97,7 @@
     </dialog>
 @endif
 </div>
-<script defer src="{{ asset('js/admin/avm-utility-report.js') }}?v=202612132230"></script>
+<script defer src="{{ asset('js/admin/avm-utility-report.js') }}?v=202612132315"></script>
 @if($scope === 'owner')
     <script defer src="{{ asset('js/admin/avm-utility-expenses.js') }}?v=2"></script>
 @endif

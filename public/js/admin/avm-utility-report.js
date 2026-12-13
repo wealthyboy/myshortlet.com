@@ -36,7 +36,7 @@
     toggleUnit();
 
     function withFilters(url, data) {
-        const result = new URL(url);
+        const result = new URL(url, window.location.href);
         result.search = new URLSearchParams(data).toString();
         return result;
     }
@@ -90,13 +90,32 @@
         try {
             const response = await fetch(withFilters(preview.dataset.previewUrl, selection), {
                 headers: {Accept: 'application/pdf, application/json;q=0.9'},
-                redirect: 'error',
+                credentials: 'same-origin',
                 signal: controller.signal,
             });
-            if (!response.ok || !(response.headers.get('content-type') || '').includes('application/pdf')) {
-                throw new Error('Unable to prepare the PDF preview.');
-            }
             const pdf = await response.blob();
+            // Inspect the PDF signature rather than trusting Content-Type alone.
+            // Some middleware or proxies return a valid PDF with a generic MIME type.
+            const signature = await pdf.slice(0, 5).text();
+            if (!response.ok || signature !== '%PDF-') {
+                let message = 'The server returned an unexpected response.';
+                const type = (response.headers.get('content-type') || '').toLowerCase();
+                if (response.status === 419) message = 'Your session has expired. Reload the page and try again.';
+                else if (response.status === 401 || response.status === 403) message = 'Your session is not authorized. Reload the page and sign in again.';
+                else if (response.status === 422) message = 'The report filters were rejected. Check the dates and selected apartment.';
+                else if (response.status >= 500) message = 'PDF generation failed on the server (HTTP ' + response.status + '). Check Laravel logs.';
+                else if (response.redirected || type.includes('text/html')) message = 'The server returned a web page instead of a PDF. Your login may have expired or the report encountered an error.';
+                else if (!response.ok) message = 'Report preview request failed (HTTP ' + response.status + ').';
+                if (type.includes('application/json')) {
+                    try {
+                        const details = JSON.parse(await pdf.text());
+                        if (typeof details.message === 'string' && details.message.trim()) {
+                            message += ' ' + details.message.slice(0, 350);
+                        }
+                    } catch (_) { /* Keep the HTTP error description. */ }
+                }
+                throw new Error(message);
+            }
             if (controller.signal.aborted || !preview.open) return;
 
             pdfUrl = URL.createObjectURL(pdf);
@@ -113,9 +132,10 @@
             }
             save.hidden = false;
             status.textContent = 'PDF preview ready.';
-        } catch {
+        } catch (error) {
             if (!controller.signal.aborted && preview.open) {
-                status.textContent = 'Could not load the PDF preview. Close this window and try again.';
+                status.textContent = error instanceof Error ? error.message : 'Could not load the PDF preview.';
+                console.error('AVM utility report preview failed:', error);
             }
         }
     });
