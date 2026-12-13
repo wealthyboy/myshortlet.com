@@ -94,7 +94,7 @@ $otherTotal = $miscRows->filter(fn($m) => !in_array(($m->category ?? 'other'), [
 @foreach($items as $r)<tr><td>{{ $r->account }}</td><td>{{ $r->meter_number }}</td><td>₦{{ number_format($r->amount,2) }}</td><td>₦{{ number_format($r->cost,2) }}</td><td>{{ \App\Support\AdminDate::timestamp($r->token_date) }}</td><td>{{ $r->tariff }}</td><td>{{ $r->kwh }}</td><td>{{ $r->payment_ref }}</td><td>{{ $r->token }}</td></tr>@endforeach
 <tr class="subtotal"><td colspan="2">Subtotal</td><td>₦{{ number_format($items->sum('amount'),2) }}</td><td>₦{{ number_format($items->sum('cost'),2) }}</td><td colspan="5">{{ number_format($items->sum('kwh'),2) }} kWh</td></tr></tbody></table>
 @endforeach
-<h2>Electricity total: ₦{{ number_format($rows->sum('amount'),2) }} | Cost: ₦{{ number_format($rows->sum('cost'),2) }} | {{ number_format($rows->sum('kwh'),2) }} kWh</h2>
+<h2>Facility Expense</h2>
 @if($scope === 'apartment')
 <div style="page-break-inside: avoid;">
 <h2>Service Charge</h2>
