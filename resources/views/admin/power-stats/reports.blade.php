@@ -25,10 +25,6 @@
  </div>
  @if(session('success'))<div class="alert alert-success">{{session('success')}}</div>@endif
  @if($errors->any())<div class="alert alert-danger">{{$errors->first()}}</div>@endif
- @php
-  $detailsUrl = route('admin.utility-stats.statistics', ['month' => $month]);
-  $apartmentsUrl = route('admin.utility-stats.statistics', ['month' => $month, 'scope' => 'all_apartments']);
- @endphp
  <section class="ur-panel" aria-labelledby="electricity-month" style="margin-top:18px">
   <div class="ur-monthly-header">
    <div>
@@ -47,17 +43,17 @@
    <article class="ur-monthly-card">
     <h5>Total electricity vended</h5>
     <strong>₦{{ number_format($monthly->amount, 2) }}</strong>
-    <a href="{{ $detailsUrl }}#electricity-by-meter" class="btn btn-default btn-sm" aria-label="View more details on total electricity vended">View more details</a>
+    <a href="{{ route('admin.utility-stats.details', ['metric' => 'vended', 'month' => $month]) }}" class="btn btn-default btn-sm" aria-label="View more details on total electricity vended">View more details</a>
    </article>
    <article class="ur-monthly-card">
     <h5>Total transactions</h5>
     <strong>{{ number_format($monthly->transactions) }}</strong>
-    <a href="{{ $detailsUrl }}#electricity-transactions" class="btn btn-default btn-sm" aria-label="View more details on electricity transactions">View more details</a>
+    <a href="{{ route('admin.utility-stats.details', ['metric' => 'transactions', 'month' => $month]) }}" class="btn btn-default btn-sm" aria-label="View more details on electricity transactions">View more details</a>
    </article>
    <article class="ur-monthly-card">
     <h5>Apartments that vended electricity</h5>
     <strong>{{ number_format($apartmentCount) }}</strong>
-    <a href="{{ $apartmentsUrl }}#apartments-with-purchases" class="btn btn-default btn-sm" aria-label="View more details on apartments that vended electricity">View more details</a>
+    <a href="{{ route('admin.utility-stats.details', ['metric' => 'apartments', 'month' => $month]) }}" class="btn btn-default btn-sm" aria-label="View more details on apartments that vended electricity">View more details</a>
    </article>
   </div>
  </section>

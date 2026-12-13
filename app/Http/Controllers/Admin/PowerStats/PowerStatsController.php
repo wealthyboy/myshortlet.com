@@ -153,13 +153,41 @@ class PowerStatsController extends Controller
         return [$scope,$unit];
     }
 
+    public function details(Request $request, string $metric)
+    {
+        [$month, $start, $end] = UtilityStats::range($request);
+        $unit = null;
+        $data = [];
+
+        if ($metric === 'vended') {
+            $byMeter = UtilityStats::vendingByMeter(UtilityStats::transactions($start, $end));
+            $title = 'Total electricity vended';
+            $data = compact('byMeter');
+        } elseif ($metric === 'apartments') {
+            $apartmentsVended = UtilityStats::vendingByApartment($start, $end);
+            $title = 'Apartments that vended electricity';
+            $data = compact('apartmentsVended');
+        } else {
+            $title = 'Electricity transactions';
+            $filters = $request->validate(['unit' => 'nullable|string|max:100']);
+            $unit = $filters['unit'] ?? null;
+            $scope = $unit === null ? 'owner' : 'apartment';
+            $transactions = UtilityStats::transactions($start, $end, $scope, $unit)
+                ->orderByDesc('token_date')->orderByDesc('id')
+                ->paginate(40)->appends($request->only(['month', 'start_date', 'end_date', 'unit']));
+            $data = compact('transactions');
+        }
+
+        return view('admin.power-stats.details', $data + compact('metric', 'title', 'month', 'start', 'end', 'unit'));
+    }
+
     public function index(Request $request)
     {
         list($month,$start,$end) = UtilityStats::range($request);
         list($scope,$unit) = $this->scope($request);
         $base = UtilityStats::transactions($start,$end,$scope,$unit);
         $summary = (clone $base)->selectRaw('COUNT(*) as transactions, COALESCE(SUM(amount),0) as amount, COALESCE(SUM(cost),0) as cost, COALESCE(SUM(kwh),0) as kwh')->first();
-        $byMeter = (clone $base)->selectRaw("COALESCE(NULLIF(external_label,''), meter_number, 'Unmapped') as label, COUNT(*) as transactions, SUM(amount) as amount, SUM(cost) as cost, SUM(kwh) as kwh")->groupBy('label')->orderBy('label')->get();
+        $byMeter = UtilityStats::vendingByMeter(clone $base);
         $transactions = (clone $base)->orderBy('token_date','desc')->paginate(40)->appends($request->only(['month','start_date','end_date','scope','unit']));
         $diesel = $scope === 'owner' ? DB::table('power_diesel_purchases')->whereBetween('purchase_date',[$start,$end])->sum('total_cost') : 0;
         $misc = $scope === 'owner' ? DB::table('power_miscellaneous_expenses')->whereBetween('expense_date',[$start,$end])->sum('amount') : 0;

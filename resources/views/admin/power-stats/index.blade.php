@@ -66,29 +66,14 @@
     <div class="card-body">
         <h4 id="apartments-with-purchases-heading">Apartments that vended electricity</h4>
         <p class="us-muted">{{ \App\Support\AdminDate::range($start, $end) }} · {{ number_format($apartmentsVended->count()) }} {{ \Illuminate\Support\Str::plural('apartment', $apartmentsVended->count()) }}</p>
-        <div class="us-table">
-            <table class="table table-striped">
-                <thead><tr><th>Apartment</th><th>Transactions</th><th>Amount (₦)</th><th>Cost (₦)</th><th>kWh</th><th>Actions</th></tr></thead>
-                <tbody>
-                    @forelse($apartmentsVended as $account => $totals)
-                        <tr>
-                            <th scope="row">{{ \App\Support\UtilityStats::display($account) }}</th>
-                            <td>{{ number_format($totals['transactions']) }}</td>
-                            <td>₦{{ number_format($totals['amount'], 2) }}</td>
-                            <td>₦{{ number_format($totals['cost'], 2) }}</td>
-                            <td>{{ number_format($totals['kwh'], 2) }}</td>
-                            <td><a href="{{ route('admin.utility-stats.statistics', ['month' => $month, 'start_date' => $start, 'end_date' => $end, 'scope' => 'apartment', 'unit' => $account]) }}#electricity-transactions">View transactions</a></td>
-                        </tr>
-                    @empty
-                        <tr><td colspan="6">No apartments had synced electricity purchases for this period.</td></tr>
-                    @endforelse
-                </tbody>
-            </table>
-        </div>
+        @include('admin.power-stats.apartment-table')
     </div>
 </section>
 @endif
-<div class="card" id="electricity-by-meter"><div class="card-body"><h4>Electricity by meter</h4><div class="us-table"><table class="table table-striped"><thead><tr><th>Apartment / Unit</th><th>Transactions</th><th>Amount (₦)</th><th>Cost (₦)</th><th>kWh</th></tr></thead><tbody>@forelse($byMeter as $r)<tr><td><b>{{\App\Support\UtilityStats::display($r->label)}}</b></td><td>{{$r->transactions}}</td><td>₦{{number_format($r->amount,2)}}</td><td>₦{{number_format($r->cost,2)}}</td><td>{{number_format($r->kwh,2)}}</td></tr>@empty<tr><td colspan="5">No transactions for the selected period.</td></tr>@endforelse</tbody></table></div></div></div>
+<div class="card" id="electricity-by-meter"><div class="card-body">
+    <h4>Electricity by meter</h4>
+    @include('admin.power-stats.meter-table', ['showPurchaseStats' => true])
+</div></div>
 @if($scope==='owner')
 <div class="card"><div class="card-body"><h4>Electricity Bills (EKEDC &amp; Power) <small class="us-muted">Period total: <span data-us-bill-total>₦{{number_format($electricityBill,2)}}</span></small></h4>
 <form id="us-electricity-bill-form" method="POST" action="{{route('admin.utility-stats.electricity-bill')}}">@csrf<input type="hidden" name="report_start_date" value="{{$start}}"><input type="hidden" name="report_end_date" value="{{$end}}"><div class="us-flex">
@@ -121,7 +106,10 @@
 </div></div>
 <div class="card"><div class="card-body"><h4>Owner's expenditure summary</h4><p>Electricity bill: <b data-us-bill-total>₦{{number_format($electricityBill,2)}}</b> &nbsp; Diesel: <b data-us-diesel-total>₦{{number_format($diesel,2)}}</b> &nbsp; Miscellaneous: <b>₦{{number_format($misc,2)}}</b></p><h4>Total power expenditure: <span data-us-diesel-expenditure>₦{{number_format($totalPowerExpenditure,2)}}</span></h4></div></div>
 @endif
-<div class="card" id="electricity-transactions"><div class="card-body"><h4>Electricity Transactions</h4><div class="us-table"><table class="table table-striped table-hover" style="white-space:nowrap"><thead><tr><th>Account</th><th>Meter</th><th>Apartment / Unit</th><th>Amount (₦)</th><th>Cost (₦)</th><th>Date</th><th>Tariff</th><th>kWh</th><th>Payment Ref</th><th>Token</th><th>Details</th></tr></thead><tbody>@forelse($transactions as $r)<tr><td>{{$r->account}}</td><td>{{$r->meter_number}}</td><td><b>{{\App\Support\UtilityStats::display($r->external_label ?: $r->account)}}</b></td><td>₦{{number_format($r->amount,2)}}</td><td>₦{{number_format($r->cost,2)}}</td><td>{{ \App\Support\AdminDate::timestamp($r->token_date) }}</td><td>{{$r->tariff}}</td><td>{{$r->kwh}}</td><td>{{$r->payment_ref}}</td><td>{{$r->token}}</td><td><details><summary>View More</summary><pre style="max-width:450px;white-space:pre-wrap">{{json_encode(json_decode($r->raw_fields,true),JSON_PRETTY_PRINT)}}</pre></details></td></tr>@empty<tr><td colspan="11">No transactions for the selected date range.</td></tr>@endforelse</tbody></table></div><div style="margin-top:14px">{{ $transactions->fragment('electricity-transactions')->links() }}</div></div></div>
+<div class="card" id="electricity-transactions"><div class="card-body">
+    <h4>Electricity Transactions</h4>
+    @include('admin.power-stats.transaction-table')
+</div></div>
 <div class="card" hidden style="display:none!important" aria-hidden="true"><div class="card-body"><h4>Internal Apartment Mapping</h4><div class="us-table"><table class="table table-striped"><thead><tr><th>Vendor account</th><th>Internal code</th><th>Apartment</th></tr></thead><tbody>@foreach(\App\Support\UtilityStats::UNITS as $account=>$info)<tr><td>{{$account}}</td><td>{{$info[0]}}</td><td>{{$info[1]}}</td></tr>@endforeach</tbody></table></div><p class="us-muted">Boutique and restaurant meters remain separate. Existing vendor account identifiers are preserved.</p></div></div>
 </div>
 <script>

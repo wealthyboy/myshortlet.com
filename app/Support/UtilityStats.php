@@ -2,7 +2,9 @@
 namespace App\Support;
 
 use Carbon\Carbon;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 
 class UtilityStats
@@ -53,7 +55,17 @@ class UtilityStats
         catch (\Throwable $e) { return false; }
     }
 
-    public static function vendingByApartment(string $start, string $end)
+    public static function vendingByMeter(Builder $transactions): Collection
+    {
+        return $transactions
+            ->selectRaw("COALESCE(NULLIF(external_label, ''), NULLIF(account, ''), meter_number, 'Unmapped') AS label")
+            ->selectRaw('meter_number, COUNT(*) AS transactions, SUM(amount) AS amount, SUM(cost) AS cost, SUM(kwh) AS kwh')
+            ->groupBy('label', 'meter_number')
+            ->orderBy('label')->orderBy('meter_number')
+            ->get();
+    }
+
+    public static function vendingByApartment(string $start, string $end): Collection
     {
         return self::transactions($start, $end, 'all_apartments')
             ->selectRaw('account, external_label, COUNT(*) AS transactions, SUM(amount) AS amount, SUM(cost) AS cost, SUM(kwh) AS kwh')

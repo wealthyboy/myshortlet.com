@@ -200,35 +200,44 @@ class ServiceChargeReportingTest extends TestCase
         ]);
 
         $month = ['month' => '2025-12'];
-        $details = route('admin.utility-stats.statistics', $month);
-        $apartments = route('admin.utility-stats.statistics', $month + ['scope' => 'all_apartments']);
+        $vended = route('admin.utility-stats.details', ['metric' => 'vended'] + $month);
+        $transactions = route('admin.utility-stats.details', ['metric' => 'transactions'] + $month);
+        $apartments = route('admin.utility-stats.details', ['metric' => 'apartments'] + $month);
         $dashboard = $this->get(route('admin.utility-stats.index', $month))
             ->assertOk()->assertSee('December 2025')->assertSee('₦4,800.00')
             ->assertSee('Total electricity vended')->assertSee('Total transactions')
             ->assertSee('Apartments that vended electricity');
         $this->assertSame(4, (int) $dashboard->viewData('monthly')->transactions);
         $this->assertSame(2, $dashboard->viewData('apartmentCount'));
-        $dashboard->assertSee($details.'#electricity-by-meter')
-            ->assertSee($details.'#electricity-transactions')
-            ->assertSee($apartments.'#apartments-with-purchases');
+        $dashboard->assertSee($vended)->assertSee($transactions)->assertSee($apartments);
 
-        $this->get($details)->assertOk()->assertSee('id="electricity-by-meter"', false)
-            ->assertSee('id="electricity-transactions"', false)->assertSee('DECEMBER-PURCHASE')
-            ->assertDontSee('JANUARY-PURCHASE');
+        $this->get($vended)->assertOk()->assertSee('Total electricity vended')
+            ->assertSee('₦4,800.00')->assertSee('M-1')->assertSee('M-2')->assertSee('1st - 31st December 2025')
+            ->assertDontSee('DECEMBER-PURCHASE')->assertDontSee('Apartments that vended electricity')
+            ->assertDontSee("Owner's Utility Summary")->assertDontSee('Report filters');
+
+        $transactionPage = $this->get($transactions)->assertOk()->assertSee('Electricity transactions')
+            ->assertSee('4 transactions')->assertSee('DECEMBER-PURCHASE')->assertDontSee('JANUARY-PURCHASE')
+            ->assertDontSee('Total electricity vended')->assertDontSee('Apartments that vended electricity')
+            ->assertDontSee('Report filters');
+        $this->assertSame(4, $transactionPage->viewData('transactions')->total());
+
         $apartmentDetails = $this->get($apartments)->assertOk()
-            ->assertSee('id="apartments-with-purchases"', false)
-            ->assertSee('CM2 — Le-Maison')->assertSee('CM4 — Black-Onyx');
+            ->assertSee('Apartments that vended electricity')->assertSee('2 apartments')
+            ->assertSee('CM2 — Le-Maison')->assertSee('CM4 — Black-Onyx')->assertDontSee('BOUTIQUE')
+            ->assertDontSee('DECEMBER-PURCHASE')->assertDontSee('Report filters');
         $totals = $apartmentDetails->viewData('apartmentsVended');
         $this->assertSame(['C2FLOOR1', 'C2FLOOR3'], $totals->keys()->all());
         $this->assertSame(2, $totals['C2FLOOR1']['transactions']);
         $this->assertEquals(2400, $totals['C2FLOOR1']['amount']);
 
-        $unit = route('admin.utility-stats.statistics', $month + [
-            'start_date' => '2025-12-01', 'end_date' => '2025-12-31',
-            'scope' => 'apartment', 'unit' => 'C2FLOOR1',
+        $unit = route('admin.utility-stats.details', ['metric' => 'transactions'] + $month + [
+            'start_date' => '2025-12-01', 'end_date' => '2025-12-31', 'unit' => 'C2FLOOR1',
         ]);
-        $apartmentDetails->assertSee($unit.'#electricity-transactions');
-        $this->assertSame(2, (int) $this->get($unit)->assertOk()->viewData('summary')->transactions);
+        $apartmentDetails->assertSee($unit);
+        $unitTransactions = $this->get($unit)->assertOk()->assertSee('CM2 — Le-Maison')
+            ->assertDontSee('C2FLOOR3')->viewData('transactions');
+        $this->assertSame(2, $unitTransactions->total());
 
         $empty = $this->get(route('admin.utility-stats.index', ['month' => '2025-11']))->assertOk();
         $this->assertSame(0, (int) $empty->viewData('monthly')->transactions);
