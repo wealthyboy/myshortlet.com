@@ -16,7 +16,7 @@
     let mutationPending = false;
 
     const addMisc = document.getElementById('us-add-misc');
-    addMisc.addEventListener('click', () => {
+    if (addMisc) addMisc.addEventListener('click', () => {
         if (miscItems.children.length >= 100) return;
         miscItems.insertAdjacentHTML('beforeend', miscTemplate.innerHTML.replaceAll('__index__', String(nextIndex++)));
         addMisc.disabled = miscItems.children.length >= 100;
@@ -123,7 +123,8 @@
             receiptTitle.textContent = name;
             receiptImage.alt = 'Receipt image ' + name;
             showReceiptStatus('Loading image…');
-            receiptDialog.showModal();
+            if (typeof receiptDialog.showModal === 'function') receiptDialog.showModal();
+            else { window.open(url, '_blank', 'noopener'); return; }
             openReceipt.href = url;
             receiptImage.src = url;
             return;

@@ -62,10 +62,9 @@
 <div class="us-field"><label>To</label><input class="form-control" type="date" name="end_date" id="us-to" value="{{$end}}" required></div>
 <div class="us-field"><label>Report type</label><select class="form-control" name="scope" id="us-scope"><option value="owner" {{$scope==='owner'?'selected':''}}>Owner's Report</option><option value="all_apartments" {{$scope==='all_apartments'?'selected':''}}>All Apartments</option><option value="apartment" {{$scope==='apartment'?'selected':''}}>Individual Apartment</option></select></div>
 <div class="us-field" id="us-unit-wrap" @if($scope !== 'apartment') hidden @endif><label>Apartment</label><select class="form-control" name="unit" id="us-unit"><option value="">Select apartment</option>@foreach(\App\Support\UtilityStats::UNITS as $key=>$value)<option value="{{$key}}" {{\App\Support\UtilityStats::normalized($unit)===$key?'selected':''}}>{{$value[0]}} — {{$value[1]}}</option>@endforeach</select></div>
-<button class="btn btn-primary" type="submit">Apply</button>
+
 </form>
 <div class="us-actions" style="margin-top:15px">
-<a id="us-csv" class="btn btn-info" href="{{route('admin.utility-stats.csv',request()->query())}}">Export CSV</a>
 <button id="us-preview-report" class="btn btn-primary" type="button">Preview Report</button>
 <form action="{{route('admin.utility-stats.refresh')}}" method="POST" id="us-refresh">@csrf<button class="btn btn-warning" type="submit">Refresh All Transactions</button></form>
 </div><p class="us-muted" style="margin:13px 0 0"><small>Last portal sync: {{$sync ? $sync->status.' — '.\App\Support\AdminDate::timestamp($sync->started_at).' — '.$sync->message : 'Not run'}}.</small></p>

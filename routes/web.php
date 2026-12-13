@@ -73,15 +73,16 @@ Route::group(['middleware' => 'admin', 'prefix' => 'admin'], function () {
     Route::post('utility-stats/refresh', 'Admin\PowerStats\PowerStatsController@sync')->middleware('throttle:2,10')->name('admin.utility-stats.refresh');
     Route::post('utility-stats/electricity-bill', 'Admin\PowerStats\PowerStatsController@utilityBill')->name('admin.utility-stats.electricity-bill');
     Route::delete('utility-stats/electricity-bill/{id}', 'Admin\PowerStats\PowerStatsController@deleteUtilityBill')->where('id','[0-9]+')->name('admin.utility-stats.electricity-bill.delete');
+    Route::post('utility-stats/estimated-electricity-bill', 'Admin\PowerStats\PowerStatsController@estimatedUtilityBill')->name('admin.utility-stats.estimated-electricity-bill');
     Route::post('utility-stats/diesel', 'Admin\PowerStats\PowerStatsController@diesel')->name('admin.utility-stats.diesel');
     Route::get('utility-stats/diesel/{id}/receipt', 'Admin\PowerStats\PowerStatsController@receipt')->where('id','[0-9]+')->name('admin.utility-stats.receipt');
     Route::post('utility-stats/miscellaneous', 'Admin\PowerStats\PowerStatsController@miscellaneous')->name('admin.utility-stats.miscellaneous');
     Route::post('utility-stats/expenses/{kind}/{id}/receipts', 'Admin\PowerStats\PowerStatsController@attachExpenseReceipts')
-        ->where(['kind' => 'electricity-bill|diesel|miscellaneous', 'id' => '[0-9]+'])->name('admin.utility-stats.expenses.attach');
+        ->where(['kind' => 'electricity-bill|estimated-electricity-bill|diesel|miscellaneous', 'id' => '[0-9]+'])->name('admin.utility-stats.expenses.attach');
     Route::get('utility-stats/expenses/{kind}/{id}/receipt', 'Admin\PowerStats\PowerStatsController@expenseReceipt')
-        ->where(['kind' => 'electricity-bill|miscellaneous', 'id' => '[0-9]+'])->name('admin.utility-stats.expenses.receipt');
+        ->where(['kind' => 'electricity-bill|estimated-electricity-bill|miscellaneous', 'id' => '[0-9]+'])->name('admin.utility-stats.expenses.receipt');
     Route::delete('utility-stats/expenses/{kind}/{id}', 'Admin\PowerStats\PowerStatsController@deleteExpense')
-        ->where(['kind' => 'electricity-bill|diesel|miscellaneous', 'id' => '[0-9]+'])->name('admin.utility-stats.expenses.delete');
+        ->where(['kind' => 'electricity-bill|estimated-electricity-bill|diesel|miscellaneous', 'id' => '[0-9]+'])->name('admin.utility-stats.expenses.delete');
     Route::get('utility-stats/export.csv', 'Admin\PowerStats\PowerStatsController@csv')->name('admin.utility-stats.csv');
     Route::get('utility-stats/export.pdf', 'Admin\PowerStats\PowerStatsController@pdf')->name('admin.utility-stats.pdf');
     // POWER-STATS-MODULE-20261202

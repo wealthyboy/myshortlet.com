@@ -19,12 +19,14 @@ class PowerStatsController extends Controller
 {
     private const EXPENSE_TABLES = [
         'electricity-bill' => 'power_utility_bills',
+        'estimated-electricity-bill' => 'power_estimated_utility_bills',
         'diesel' => 'power_diesel_purchases',
         'miscellaneous' => 'power_miscellaneous_expenses',
     ];
 
     private const EXPENSE_LABELS = [
         'electricity-bill' => 'Electricity bill',
+        'estimated-electricity-bill' => 'Estimated electricity bill',
         'diesel' => 'Diesel purchase',
         'miscellaneous' => 'Miscellaneous expense',
     ];
@@ -219,12 +221,14 @@ class PowerStatsController extends Controller
         $miscRows = $scope === 'owner' ? DB::table('power_miscellaneous_expenses')->whereBetween('expense_date',[$start,$end])->orderBy('expense_date','desc')->get() : collect();
         $electricityBill = $scope === 'owner' ? DB::table('power_utility_bills')->whereBetween('bill_date',[$start,$end])->sum('amount') : 0;
         $billRows = $scope === 'owner' ? DB::table('power_utility_bills')->whereBetween('bill_date',[$start,$end])->orderBy('bill_date','desc')->get() : collect();
+        $estimatedElectricityBill = $scope === 'owner' ? DB::table('power_estimated_utility_bills')->whereBetween('bill_date',[$start,$end])->sum('amount') : 0;
+        $estimatedBillRows = $scope === 'owner' ? DB::table('power_estimated_utility_bills')->whereBetween('bill_date',[$start,$end])->orderBy('bill_date','desc')->get() : collect();
         $totalPowerExpenditure = $electricityBill + $diesel + $misc;
         $sync = DB::table('power_sync_runs')->orderByDesc('id')->first();
         $allCount = DB::table('power_transactions')->count();
         $apartmentsVended = $scope === 'all_apartments' ? UtilityStats::vendingByApartment($start, $end) : collect();
         $apartmentExpenses = ApartmentMiscellaneousExpenses::forReport($scope, $unit, $start, $end);
-        return view('admin.power-stats.index',compact('month','start','end','scope','unit','summary','transactions','diesel','misc','dieselRows','miscRows','sync','allCount','electricityBill','billRows','totalPowerExpenditure','apartmentExpenses','apartmentsVended'));
+        return view('admin.power-stats.index',compact('month','start','end','scope','unit','summary','transactions','diesel','misc','dieselRows','miscRows','sync','allCount','electricityBill','billRows','estimatedElectricityBill','estimatedBillRows','totalPowerExpenditure','apartmentExpenses','apartmentsVended'));
     }
 
     public function importCsv(Request $request, PowerImporter $importer)
@@ -275,6 +279,28 @@ class PowerStatsController extends Controller
                 'receipts' => UtilityExpenseReceipts::links('electricity-bill', $bill),
             ],
             'row_html' => $inPeriod ? $this->expenseRow('electricity-bill', $bill) : null,
+            'totals' => $this->expenseTotals($period),
+        ], 201);
+    }
+
+    public function estimatedUtilityBill(Request $request)
+    {
+        $data = $request->validate([
+            'bill_date' => 'required|date',
+            'amount' => 'required|numeric|min:0',
+            'description' => 'nullable|string|max:255',
+            'receipts' => UtilityExpenseReceipts::LIST_RULE,
+            'receipts.*' => UtilityExpenseReceipts::FILE_RULE,
+        ]);
+        $period = $request->expectsJson() ? $request->validate(self::REPORT_PERIOD_RULES) : [];
+        $data['bill_date'] = Carbon::parse($data['bill_date'])->toDateString();
+        [$bill] = $this->saveExpenses('estimated-electricity-bill', [$data]);
+        if (!$request->expectsJson()) return back()->with('success', 'Estimated electricity bill saved.');
+        $inPeriod = $this->inReportPeriod($bill->bill_date, $period);
+        return response()->json([
+            'message' => $inPeriod ? 'Estimated electricity bill saved.' : 'Estimate saved outside the selected report period.',
+            'in_period' => $inPeriod,
+            'row_html' => $inPeriod ? $this->expenseRow('estimated-electricity-bill', $bill) : null,
             'totals' => $this->expenseTotals($period),
         ], 201);
     }
@@ -473,10 +499,11 @@ class PowerStatsController extends Controller
     {
         $range = [$period['report_start_date'], $period['report_end_date']];
         $bill = (float) $this->expenses('electricity-bill')->whereBetween('bill_date', $range)->sum('amount');
+        $estimate = (float) $this->expenses('estimated-electricity-bill')->whereBetween('bill_date', $range)->sum('amount');
         $diesel = (float) $this->expenses('diesel')->whereBetween('purchase_date', $range)->sum('total_cost');
         $misc = (float) $this->expenses('miscellaneous')->whereBetween('expense_date', $range)->sum('amount');
 
-        return ['bill' => $bill, 'diesel' => $diesel, 'misc' => $misc, 'expenditure' => $bill + $diesel + $misc,
+        return ['bill' => $bill, 'estimated' => $estimate, 'diesel' => $diesel, 'misc' => $misc, 'expenditure' => $bill + $diesel + $misc,
             'balance' => (float) UtilityStats::transactions(...$range)->sum('amount') - ($bill + $diesel + $misc)];
     }
 
