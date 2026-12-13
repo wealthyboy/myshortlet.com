@@ -7,7 +7,7 @@ body{font-family:DejaVu Sans,sans-serif;font-size:11px;color:#1c2934} .summary-c
     $reportingPeriod = \App\Support\AdminDate::range($start, $end);
 @endphp
 @include('admin.power-stats.pdf-logo')
-<h1>AVM Utility Stats — {{ $scope === 'owner' ? "Avenue Montaigne Power Stats - Owner Reports" : ($scope === 'all_apartments' ? 'All Apartments' : \App\Support\UtilityStats::display($unit)) }}</h1>
+<h1>{{ $scope === 'owner' ? "Avenue Montaigne Power Stats - Owner Reports" : ($scope === 'all_apartments' ? 'All Apartments' : \App\Support\UtilityStats::display($unit)) }}</h1>
 <p>Reporting period: {{ $reportingPeriod }}. All amounts in NGN. {{ $scope === 'owner' ? 'Owner expenses included.' : ($scope === 'apartment' ? 'Electricity and Service Charge.' : 'Electricity-only report; diesel and miscellaneous expenses excluded.') }}</p>
 @php
 $vended = $rows->sum('amount');
@@ -44,13 +44,13 @@ $otherTotal = $miscRows->filter(fn($m) => !in_array(($m->category ?? 'other'), [
 <tr><th>Electricity Revenue</th><td>₦{{ number_format($electricityRevenue,2) }}</td></tr>
 <tr class="subtotal"><td>Balance (revenue − expenditure)</td><td class="{{ round($balance,2) < 0 ? 'negative' : (round($balance,2) > 0 ? 'positive' : '') }}">{{ round($balance,2) < 0 ? '−' : '' }}₦{{ number_format(abs($balance),2) }}</td></tr>
 </tbody></table>
-<p>Electricity cost of units: ₦{{ number_format($unitCost,2) }} | Total purchased: {{ number_format($kwhTotal,2) }} kWh | Transactions: {{ $rows->count() }}</p>
+<p>Electricity vended via myxtate: ₦{{ number_format($vended,2) }} | Total purchased: {{ number_format($kwhTotal,2) }} kWh | Transactions: {{ $rows->count() }}</p>
 <p>Electricity bills, diesel and miscellaneous expenses are counted once. Missing entries within the selected date range appear as ₦0.00.</p>
 </div>
 @else
 <table class="owner-summary"><tbody>
 <tr><th>Electricity Revenue</th><td>₦{{ number_format($electricityRevenue,2) }}</td></tr>
-<tr><th>Electricity cost of units</th><td>₦{{ number_format($unitCost,2) }}</td></tr>
+<tr><th>Electricity vended via myxtate</th><td>₦{{ number_format($vended,2) }}</td></tr>
 <tr><th>Total electricity purchased</th><td>{{ number_format($kwhTotal,2) }} kWh</td></tr>
 <tr><th>Transactions</th><td>{{ $rows->count() }}</td></tr>
 </tbody></table>
@@ -58,7 +58,7 @@ $otherTotal = $miscRows->filter(fn($m) => !in_array(($m->category ?? 'other'), [
 @endif
 {{-- Estimated electricity billing by apartment / commercial unit, for this report period. --}}
 <div class="report-section">
-<h2>Estimated Electricity Billing by Apartment / Unit</h2>
+<h2>Estimated billing (Apartment(s) with faulty meter)</h2>
 <table>
 <thead><tr><th>Apartment / Unit</th><th>Estimated billing date</th><th>Amount (₦)</th></tr></thead>
 <tbody>
