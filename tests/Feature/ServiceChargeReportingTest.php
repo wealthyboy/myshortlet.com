@@ -166,7 +166,7 @@ class ServiceChargeReportingTest extends TestCase
                 'purchase_date' => '2026-03-06', 'litres' => 34, 'total_cost' => 560, 'supplier' => 'Sample supplier',
                 'notes' => 'Sample diesel delivery', 'receipt_name' => 'private-receipt-fixture.jpeg',
             ]]),
-            'miscRows' => collect(), 'billRows' => collect(),
+            'miscRows' => collect(), 'billRows' => collect(), 'estimatedBillRows' => collect(),
         ];
         $html = view('admin.power-stats.pdf', $pdfData)->render();
         $this->assertStringContainsString('<h2>Diesel purchases</h2>', $html);
@@ -682,6 +682,8 @@ class ServiceChargeReportingTest extends TestCase
         (new \ExtendUtilityStatsTables)->up();
         (require database_path('migrations/2026_12_02_170000_add_utility_owner_summary_fields.php'))->up();
         (require database_path('migrations/2026_12_13_130000_add_utility_expense_receipts.php'))->up();
+        (require database_path('migrations/2026_12_13_140000_create_power_estimated_utility_bills.php'))->up();
+        (require database_path('migrations/2026_12_13_163600_add_unit_to_power_estimated_utility_bills.php'))->up();
         $user = new User(['name' => 'Reporting admin', 'email' => 'reporting@example.test']);
         $user->id = 1;
         $user->setRelation('users_permission', new \App\Models\UserPermission);

@@ -1,6 +1,6 @@
 <!DOCTYPE html><html><head><meta charset="utf-8"><style>
 body{font-family:DejaVu Sans,sans-serif;font-size:11px;color:#1c2934} .summary-card{width:24%;display:inline-block;vertical-align:top;border:1px solid #d5dce3;padding:9px 5px;box-sizing:border-box;min-height:63px;margin-right:0.5%} .summary-label{font-size:11px;color:#59636e;margin-bottom:7px} .summary-value{font-size:16px;font-weight:bold;color:#18242d} .owner-summary th{background:#eef2f7;color:#172533;text-align:left} .owner-summary td:last-child{text-align:right} .owner-summary .subtotal td{background:#dce8f4;font-weight:bold} .negative{color:#b42318;font-weight:bold} .positive{color:#13804a;font-weight:bold} .report-section{page-break-inside:avoid}h1{color:#24527a;font-size:22px}h2{font-size:17px}table{width:100%;border-collapse:collapse;margin:8px 0 16px}td,th{border:1px solid #ccd6df;padding:7px;font-size:10.5px}th{background:#4478ae;color:white}tr:nth-child(even){background:#edf3f9}.subtotal{font-weight:bold;background:#d9e7f5}
-.summary-card{width:22%}thead{display:table-header-group}h2{page-break-after:avoid}
+.summary-card{width:22%}thead{display:table-header-group}h2{page-break-after:avoid}.receipt-appendix{page-break-before:always}.receipt-group{margin-top:18px}.receipt-card{page-break-inside:avoid;margin:12px 0 20px;border:1px solid #ccd6df;padding:10px}.receipt-card img{max-width:100%;max-height:650px;width:auto;height:auto;display:block;margin:8px auto}.receipt-meta{font-size:10px;color:#4a5969}.receipt-title{font-size:12px;font-weight:bold}
 </style></head><body>
 @php
     $endDate = \Carbon\Carbon::parse($end);
@@ -148,5 +148,72 @@ $otherTotal = $miscRows->filter(fn($m) => !in_array(($m->category ?? 'other'), [
 </tbody></table>
 @endif
 <h2>Total power expenditure (electricity bill + diesel + miscellaneous): ₦{{ number_format($billRows->sum('amount')+$dieselRows->sum('total_cost')+$miscRows->sum('amount'),2) }}</h2>
+@endif
+
+{{-- Receipt images are embedded from private local storage so PDF rendering does not depend on authenticated URLs. --}}
+@if($scope === 'owner')
+@php
+    $receiptGroups = [
+        ['heading' => 'Electricity Bills', 'kind' => 'electricity-bill', 'rows' => $billRows, 'date' => 'bill_date'],
+        ['heading' => 'Diesel Purchases', 'kind' => 'diesel', 'rows' => $dieselRows, 'date' => 'purchase_date'],
+        ['heading' => 'Miscellaneous Expenses', 'kind' => 'miscellaneous', 'rows' => $miscRows, 'date' => 'expense_date'],
+    ];
+    $receiptImages = [];
+    $receiptNonImages = [];
+    $receiptDisk = \Illuminate\Support\Facades\Storage::disk('local');
+    foreach ($receiptGroups as $group) {
+        $groupImages = [];
+        $groupNonImages = [];
+        foreach ($group['rows'] as $entry) {
+            foreach (\App\Support\UtilityExpenseReceipts::forExpense($entry) as $attachment) {
+                $path = $attachment['path'] ?? null;
+                if (!$path || !$receiptDisk->exists($path)) {
+                    continue;
+                }
+                $label = $attachment['name'] ?? basename($path);
+                $extension = strtolower(pathinfo($path, PATHINFO_EXTENSION));
+                $date = \App\Support\AdminDate::date($entry->{$group['date']});
+                $description = $entry->description ?? $entry->supplier ?? $entry->notes ?? '';
+                if (in_array($extension, ['jpg', 'jpeg', 'png'], true)) {
+                    $mime = in_array($extension, ['jpg', 'jpeg'], true) ? 'image/jpeg' : 'image/png';
+                    $bytes = $receiptDisk->get($path);
+                    $groupImages[] = ['name' => $label, 'date' => $date, 'description' => $description, 'amount' => $group['kind'] === 'diesel' ? $entry->total_cost : $entry->amount, 'src' => 'data:'.$mime.';base64,'.base64_encode($bytes)];
+                } else {
+                    $groupNonImages[] = ['name' => $label, 'date' => $date];
+                }
+            }
+        }
+        $receiptImages[] = ['heading' => $group['heading'], 'items' => $groupImages];
+        $receiptNonImages[] = ['heading' => $group['heading'], 'items' => $groupNonImages];
+    }
+    $hasReceiptAttachments = collect($receiptImages)->contains(fn($g) => count($g['items']) > 0) || collect($receiptNonImages)->contains(fn($g) => count($g['items']) > 0);
+@endphp
+@if($hasReceiptAttachments)
+<div class="receipt-appendix">
+    <h1>Supporting Receipts &amp; Images</h1>
+    <p>Reporting period: {{ $reportingPeriod }}</p>
+    @foreach($receiptImages as $group)
+        @if(count($group['items']))
+            <div class="receipt-group"><h2>{{ $group['heading'] }}</h2></div>
+            @foreach($group['items'] as $item)
+                <div class="receipt-card">
+                    <div class="receipt-title">{{ $item['name'] }}</div>
+                    <div class="receipt-meta">{{ $item['date'] }} @if($item['description']) | {{ $item['description'] }} @endif | ₦{{ number_format((float)$item['amount'], 2) }}</div>
+                    <img src="{{ $item['src'] }}" alt="{{ $item['name'] }}">
+                </div>
+            @endforeach
+        @endif
+    @endforeach
+    @foreach($receiptNonImages as $group)
+        @if(count($group['items']))
+            <h2>{{ $group['heading'] }} — Other attachments</h2>
+            <p>These attachments are not image files and are listed rather than embedded:</p>
+            <table><thead><tr><th>Date</th><th>File</th></tr></thead><tbody>
+            @foreach($group['items'] as $item)<tr><td>{{ $item['date'] }}</td><td>{{ $item['name'] }}</td></tr>@endforeach
+            </tbody></table>
+        @endif
+    @endforeach
+</div>
+@endif
 @endif
 </body></html>
