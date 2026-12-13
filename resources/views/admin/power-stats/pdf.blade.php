@@ -56,6 +56,27 @@ $otherTotal = $miscRows->filter(fn($m) => !in_array(($m->category ?? 'other'), [
 </tbody></table>
 <p>Apartment reports exclude electricity bills, diesel and other owner expenses.</p>
 @endif
+{{-- Estimated electricity billing by apartment / commercial unit, for this report period. --}}
+<div class="report-section">
+<h2>Estimated Electricity Billing by Apartment / Unit</h2>
+<table>
+<thead><tr><th>Apartment / Unit</th><th>Estimated billing date</th><th>Amount (₦)</th></tr></thead>
+<tbody>
+@forelse($estimatedBillRows as $estimate)
+<tr>
+<td>{{ \App\Support\UtilityStats::display($estimate->unit ?: 'Unassigned') }}</td>
+<td>{{ \App\Support\AdminDate::date($estimate->bill_date) }}</td>
+<td>₦{{ number_format($estimate->amount, 2) }}</td>
+</tr>
+@empty
+<tr><td colspan="3">No estimated electricity billing recorded for this period.</td></tr>
+@endforelse
+@if($estimatedBillRows->isNotEmpty())
+<tr class="subtotal"><td colspan="2">Total estimated electricity billing</td><td>₦{{ number_format($estimatedBillRows->sum('amount'), 2) }}</td></tr>
+@endif
+</tbody>
+</table>
+</div>
 @if($scope === 'apartment')
 <h2>Electricity Transactions</h2>
 @if($rows->isEmpty())
