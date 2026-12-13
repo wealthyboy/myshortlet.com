@@ -179,6 +179,62 @@ class ServiceChargeReportingTest extends TestCase
         if ($directory = getenv('AVM_TEST_PDF_DIR')) file_put_contents($directory.'/electricity.pdf', $pdf);
     }
 
+    public function test_electricity_dashboard_details_follow_the_selected_month_and_count_distinct_apartments(): void
+    {
+        $this->prepareElectricityReport();
+        $purchase = [
+            'external_label' => 'C2FLOOR1',
+            'account' => 'C2FLOOR1',
+            'meter_number' => 'M-1',
+            'token_date' => '2025-12-15 12:00:00',
+            'amount' => 1200,
+            'kwh' => 10,
+            'payment_ref' => 'DECEMBER-PURCHASE',
+        ];
+        DB::table('power_transactions')->insert([
+            array_replace($purchase, ['source_key' => 'december-le-maison']),
+            array_replace($purchase, ['source_key' => 'december-le-maison-alias', 'meter_number' => 'M-2', 'account' => ' c2flooor1 ', 'external_label' => ' c2flooor1 ']),
+            array_replace($purchase, ['source_key' => 'december-black-onyx', 'account' => null, 'external_label' => 'C2FLOOR3']),
+            array_replace($purchase, ['source_key' => 'december-boutique', 'account' => 'BOUTIQUE', 'external_label' => 'BOUTIQUE']),
+            array_replace($purchase, ['source_key' => 'january-nor', 'account' => 'AFLOOR3', 'external_label' => 'AFLOOR3', 'token_date' => '2026-01-01 00:00:00', 'payment_ref' => 'JANUARY-PURCHASE']),
+        ]);
+
+        $month = ['month' => '2025-12'];
+        $details = route('admin.utility-stats.statistics', $month);
+        $apartments = route('admin.utility-stats.statistics', $month + ['scope' => 'all_apartments']);
+        $dashboard = $this->get(route('admin.utility-stats.index', $month))
+            ->assertOk()->assertSee('December 2025')->assertSee('₦4,800.00')
+            ->assertSee('Total electricity vended')->assertSee('Total transactions')
+            ->assertSee('Apartments that vended electricity');
+        $this->assertSame(4, (int) $dashboard->viewData('monthly')->transactions);
+        $this->assertSame(2, $dashboard->viewData('apartmentCount'));
+        $dashboard->assertSee($details.'#electricity-by-meter')
+            ->assertSee($details.'#electricity-transactions')
+            ->assertSee($apartments.'#apartments-with-purchases');
+
+        $this->get($details)->assertOk()->assertSee('id="electricity-by-meter"', false)
+            ->assertSee('id="electricity-transactions"', false)->assertSee('DECEMBER-PURCHASE')
+            ->assertDontSee('JANUARY-PURCHASE');
+        $apartmentDetails = $this->get($apartments)->assertOk()
+            ->assertSee('id="apartments-with-purchases"', false)
+            ->assertSee('CM2 — Le-Maison')->assertSee('CM4 — Black-Onyx');
+        $totals = $apartmentDetails->viewData('apartmentsVended');
+        $this->assertSame(['C2FLOOR1', 'C2FLOOR3'], $totals->keys()->all());
+        $this->assertSame(2, $totals['C2FLOOR1']['transactions']);
+        $this->assertEquals(2400, $totals['C2FLOOR1']['amount']);
+
+        $unit = route('admin.utility-stats.statistics', $month + [
+            'start_date' => '2025-12-01', 'end_date' => '2025-12-31',
+            'scope' => 'apartment', 'unit' => 'C2FLOOR1',
+        ]);
+        $apartmentDetails->assertSee($unit.'#electricity-transactions');
+        $this->assertSame(2, (int) $this->get($unit)->assertOk()->viewData('summary')->transactions);
+
+        $empty = $this->get(route('admin.utility-stats.index', ['month' => '2025-11']))->assertOk();
+        $this->assertSame(0, (int) $empty->viewData('monthly')->transactions);
+        $this->assertSame(0, $empty->viewData('apartmentCount'));
+    }
+
     public function test_diesel_ajax_upload_updates_period_totals_and_keeps_receipt_private(): void
     {
         $this->prepareElectricityReport();

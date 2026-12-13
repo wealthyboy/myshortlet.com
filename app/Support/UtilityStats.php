@@ -53,6 +53,28 @@ class UtilityStats
         catch (\Throwable $e) { return false; }
     }
 
+    public static function vendingByApartment(string $start, string $end)
+    {
+        return self::transactions($start, $end, 'all_apartments')
+            ->selectRaw('account, external_label, COUNT(*) AS transactions, SUM(amount) AS amount, SUM(cost) AS cost, SUM(kwh) AS kwh')
+            ->groupBy('account', 'external_label')
+            ->get()
+            ->groupBy(static function ($row) {
+                $account = self::normalized($row->account);
+
+                return isset(self::UNITS[$account]) ? $account : self::normalized($row->external_label);
+            })
+            ->map(static function ($rows) {
+                return [
+                    'transactions' => $rows->sum('transactions'),
+                    'amount' => $rows->sum('amount'),
+                    'cost' => $rows->sum('cost'),
+                    'kwh' => $rows->sum('kwh'),
+                ];
+            })
+            ->sortKeys();
+    }
+
     public static function transactions($start, $end, $scope = 'owner', $unit = null)
     {
         $query = DB::table('power_transactions')->where('token_date','>=',$start.' 00:00:00')->where('token_date','<=',$end.' 23:59:59');

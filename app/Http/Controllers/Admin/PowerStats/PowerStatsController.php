@@ -40,7 +40,6 @@ class PowerStatsController extends Controller
             });
         }
         $reports = $query->orderByDesc('created_at')->orderByDesc('id')->paginate(20)->appends($request->query());
-        $stats = DB::table('power_saved_reports')->selectRaw("COUNT(*) as total, SUM(CASE WHEN scope = 'owner' THEN 1 ELSE 0 END) as owners, SUM(CASE WHEN scope = 'apartment' THEN 1 ELSE 0 END) as apartments, SUM(CASE WHEN scope = 'all_apartments' THEN 1 ELSE 0 END) as all_apartments")->first();
         // The overview uses live source records, not previously saved PDF totals.
         // Keep the selected month independent of the saved-report search filters.
         $month = $request->input('month', now()->format('Y-m'));
@@ -50,13 +49,12 @@ class PowerStatsController extends Controller
         $periodStart = Carbon::createFromFormat('!Y-m-d', $month.'-01');
         $start = $periodStart->toDateString();
         $end = $periodStart->copy()->endOfMonth()->toDateString();
-        $monthlyElectricity = (float) UtilityStats::transactions($start, $end, 'owner')->sum('amount');
-        $monthlyBill = (float) DB::table('power_utility_bills')->whereBetween('bill_date', [$start, $end])->sum('amount');
-        $monthlyDiesel = (float) DB::table('power_diesel_purchases')->whereBetween('purchase_date', [$start, $end])->sum('total_cost');
-        $monthlyMisc = (float) DB::table('power_miscellaneous_expenses')->whereBetween('expense_date', [$start, $end])->sum('amount');
-        $monthlyExpenses = $monthlyBill + $monthlyDiesel + $monthlyMisc;
-        $monthlyBalance = $monthlyElectricity - $monthlyExpenses;
-        return view('admin.power-stats.reports', compact('reports', 'stats', 'month', 'start', 'end', 'monthlyElectricity', 'monthlyBill', 'monthlyDiesel', 'monthlyMisc', 'monthlyExpenses', 'monthlyBalance'));
+        $monthly = UtilityStats::transactions($start, $end)
+            ->selectRaw('COUNT(*) AS transactions, COALESCE(SUM(amount), 0) AS amount')
+            ->first();
+        $apartmentCount = UtilityStats::vendingByApartment($start, $end)->count();
+
+        return view('admin.power-stats.reports', compact('reports', 'month', 'start', 'end', 'monthly', 'apartmentCount'));
     }
 
     public function saveReport(Request $request)
@@ -178,8 +176,9 @@ class PowerStatsController extends Controller
         $sync = DB::table('power_sync_runs')->orderByDesc('id')->first();
         $meters = DB::table('power_meters')->orderBy('external_label')->get();
         $allCount = DB::table('power_transactions')->count();
+        $apartmentsVended = $scope === 'all_apartments' ? UtilityStats::vendingByApartment($start, $end) : collect();
         $apartmentExpenses = ApartmentMiscellaneousExpenses::forReport($scope, $unit, $start, $end);
-        return view('admin.power-stats.index',compact('month','start','end','scope','unit','summary','byMeter','transactions','diesel','misc','dieselRows','miscRows','sync','meters','allCount','electricityBill','billRows','repairMaintenance','generatorMaintenance','otherMisc','totalPowerExpenditure','powerBalance','apartmentExpenses'));
+        return view('admin.power-stats.index',compact('month','start','end','scope','unit','summary','byMeter','transactions','diesel','misc','dieselRows','miscRows','sync','meters','allCount','electricityBill','billRows','repairMaintenance','generatorMaintenance','otherMisc','totalPowerExpenditure','powerBalance','apartmentExpenses','apartmentsVended'));
     }
 
     public function importCsv(Request $request, PowerImporter $importer)
