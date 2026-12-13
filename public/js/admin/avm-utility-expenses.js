@@ -4,6 +4,12 @@
     const page = document.querySelector('.utility-stats');
     const miscItems = document.getElementById('us-misc-items');
     const miscTemplate = document.getElementById('us-misc-template');
+    const receiptDialog = document.getElementById('us-receipt-dialog');
+    const receiptTitle = document.getElementById('us-receipt-title');
+    const receiptStatus = document.getElementById('us-receipt-status');
+    const receiptImage = document.getElementById('us-receipt-image');
+    const openReceipt = document.getElementById('us-open-receipt');
+    const objectUrls = new WeakMap();
     const number = new Intl.NumberFormat('en-NG', {minimumFractionDigits: 2, maximumFractionDigits: 2});
     const money = value => '₦' + number.format(value);
     let nextIndex = 1;
@@ -21,9 +27,37 @@
         const remove = event.target.closest('[data-us-remove-misc]');
         if (!remove) return;
         const item = remove.closest('.us-misc-item');
-        (item.nextElementSibling?.querySelector('input') || addMisc).focus();
+        const nextField = item.nextElementSibling?.querySelector('input');
+        clearReceiptUrls(item.querySelector('.us-receipt-input'));
         item.remove();
         addMisc.disabled = false;
+        (nextField || addMisc).focus();
+    });
+
+    function clearReceiptUrls(input) {
+        for (const url of objectUrls.get(input) || []) URL.revokeObjectURL(url);
+        objectUrls.delete(input);
+    }
+
+    function showReceiptStatus(message) {
+        receiptStatus.textContent = message;
+        receiptStatus.hidden = !message;
+    }
+
+    receiptImage.addEventListener('load', () => {
+        if (!receiptDialog.open) return;
+        receiptImage.hidden = false;
+        openReceipt.hidden = false;
+        showReceiptStatus('');
+    });
+    receiptImage.addEventListener('error', () => {
+        if (!receiptDialog.open) return;
+        showReceiptStatus('This image could not be opened.');
+    });
+    receiptDialog.addEventListener('close', () => {
+        if (receiptDialog.open) return;
+        receiptImage.removeAttribute('src');
+        openReceipt.removeAttribute('href');
     });
 
     function showFiles(input) {
@@ -31,12 +65,8 @@
         const list = picker.querySelector('[data-us-receipt-list]');
         const clear = picker.querySelector('[data-us-receipt-clear]');
         const files = Array.from(input.files);
+        clearReceiptUrls(input);
         list.replaceChildren();
-        for (const file of files) {
-            const item = document.createElement('li');
-            item.textContent = file.name;
-            list.append(item);
-        }
         list.hidden = files.length === 0;
         clear.hidden = files.length === 0;
 
@@ -47,6 +77,30 @@
             error = 'Select PDF, JPG or PNG receipts.';
         }
         input.setCustomValidity(error);
+
+        const urls = [];
+        for (const file of files) {
+            const item = document.createElement('li');
+            if (!error && /\.(jpe?g|png)$/i.test(file.name)) {
+                const url = URL.createObjectURL(file);
+                urls.push(url);
+                const thumbnail = document.createElement('button');
+                thumbnail.type = 'button';
+                thumbnail.className = 'us-receipt-thumb';
+                thumbnail.dataset.usPreviewImage = file.name;
+                thumbnail.dataset.imageUrl = url;
+                thumbnail.setAttribute('aria-label', 'Preview ' + file.name);
+                const image = document.createElement('img');
+                image.alt = '';
+                image.src = url;
+                thumbnail.append(image);
+                item.append(thumbnail);
+            }
+            item.append(file.name);
+            list.append(item);
+        }
+        if (urls.length) objectUrls.set(input, urls);
+
         if (error) {
             const item = document.createElement('li');
             item.className = 'text-danger';
@@ -59,6 +113,22 @@
         if (event.target.matches('.us-receipt-input')) showFiles(event.target);
     });
     page.addEventListener('click', event => {
+        const thumbnail = event.target.closest('[data-us-preview-image]');
+        if (thumbnail) {
+            event.preventDefault();
+            const url = thumbnail.dataset.imageUrl || thumbnail.href;
+            const name = thumbnail.dataset.usPreviewImage;
+            receiptImage.hidden = true;
+            openReceipt.hidden = true;
+            receiptTitle.textContent = name;
+            receiptImage.alt = 'Receipt image ' + name;
+            showReceiptStatus('Loading image…');
+            receiptDialog.showModal();
+            openReceipt.href = url;
+            receiptImage.src = url;
+            return;
+        }
+
         const clear = event.target.closest('[data-us-receipt-clear]');
         if (!clear) return;
         const input = clear.closest('[data-us-receipt-picker]').querySelector('input');
@@ -102,7 +172,9 @@
     }
 
     function deleteExpenseRow(form, section, rows) {
-        form.closest('tr').remove();
+        const row = form.closest('tr');
+        row.querySelectorAll('.us-receipt-input').forEach(clearReceiptUrls);
+        row.remove();
         if (!rows.rows.length) {
             const empty = section.querySelector('[data-us-empty-template]');
             rows.append(empty.content.cloneNode(true));

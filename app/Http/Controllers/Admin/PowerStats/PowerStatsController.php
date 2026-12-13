@@ -392,9 +392,21 @@ class PowerStatsController extends Controller
         abort_unless(is_string($index) && preg_match('/^[0-9]$/D', $index), 404);
         $expense = $this->expenses($kind)->find($id);
         $file = UtilityExpenseReceipts::forExpense($expense)[(int) $index] ?? null;
-        abort_unless($file && Storage::disk('local')->exists($file['path']), 404);
+        $disk = Storage::disk('local');
+        abort_unless($file && $disk->exists($file['path']), 404);
 
-        return Storage::disk('local')->download($file['path'], $file['name']);
+        if ($request->query('preview') === '1') {
+            $contentType = $disk->mimeType($file['path']);
+            abort_unless(in_array($contentType, ['image/jpeg', 'image/png'], true), 404);
+
+            return $disk->response($file['path'], null, [
+                'Content-Type' => $contentType,
+                'Cache-Control' => 'private, no-store',
+                'X-Content-Type-Options' => 'nosniff',
+            ]);
+        }
+
+        return $disk->download($file['path'], $file['name']);
     }
 
     public function deleteExpense(Request $request, string $kind, int $id)

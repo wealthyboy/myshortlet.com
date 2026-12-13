@@ -349,7 +349,13 @@ class ServiceChargeReportingTest extends TestCase
             'bill_date' => '2026-03-06', 'amount' => 50, 'description' => 'EKEDC fixture',
             'receipts' => [$receipt('bill.png')],
         ], ['Accept' => 'application/json'])->assertCreated()->assertJsonPath('totals.bill', 50);
-        $this->assertStringContainsString('bill.png', $bill->json('row_html'));
+        $this->assertStringContainsString('data-us-preview-image="bill.png"', $bill->json('row_html'));
+        $billPreviewUrl = $bill->json('bill.receipts.0.preview_url');
+        $image = $this->get($billPreviewUrl)->assertOk()->assertHeader('Content-Type', 'image/png')
+            ->assertHeader('X-Content-Type-Options', 'nosniff');
+        $this->assertStringContainsString('inline', $image->headers->get('Content-Disposition'));
+        $this->assertStringContainsString('private', $image->headers->get('Cache-Control'));
+        $this->assertSame($png, $image->streamedContent());
         $billId = $bill->json('bill.id');
 
         $diesel = $this->post(route('admin.utility-stats.diesel'), $period + [
@@ -357,6 +363,7 @@ class ServiceChargeReportingTest extends TestCase
             'receipts' => [$receipt('diesel-first.png'), $receipt('diesel-second.png')],
         ], ['Accept' => 'application/json'])->assertCreated()->assertJsonPath('totals.expenditure', 125);
         $this->get($diesel->json('purchase.receipts.1.url'))->assertDownload('diesel-second.png');
+        $this->get($diesel->json('purchase.receipts.1.preview_url'))->assertOk()->assertHeader('Content-Type', 'image/png');
 
         $this->post(route('admin.utility-stats.miscellaneous'), [
             'expense_date' => '2026-03-06',
@@ -372,16 +379,22 @@ class ServiceChargeReportingTest extends TestCase
         $dieselParameters = ['kind' => 'diesel', 'id' => $diesel->json('purchase.id')];
 
         $this->post(route('admin.utility-stats.expenses.attach', $billParameters), [
-            'receipts' => [$receipt('bill-later.png')],
+            'receipts' => [$receipt('bill-later.png'), UploadedFile::fake()->createWithContent('statement.pdf', "%PDF-1.4\n%%EOF\n")],
         ])->assertRedirect()->assertSessionHas('success', 'Receipts attached.');
         $this->get($bill->json('bill.receipts.0.url'))->assertDownload('bill.png');
         $this->get(route('admin.utility-stats.expenses.receipt', $billParameters + ['attachment' => 1]))
             ->assertDownload('bill-later.png');
         $this->get(route('admin.utility-stats.expenses.receipt', $miscParameters))->assertDownload('repair.png');
+        $this->get(route('admin.utility-stats.expenses.receipt', $billParameters + ['attachment' => 2]))->assertDownload('statement.pdf');
+        $this->getJson(route('admin.utility-stats.expenses.receipt', $billParameters + ['attachment' => 2, 'preview' => 1]))->assertNotFound();
 
         $this->get(route('admin.utility-stats.create', $range))->assertOk()
             ->assertSeeInOrder(['Electricity Bills', 'Diesel Purchases', 'Miscellaneous Expenses', 'Electricity Transactions', 'Report filters'])
-            ->assertSee('bill-later.png')->assertSee('diesel-second.png')->assertSee('repair.png')
+            ->assertSee('data-us-preview-image="bill-later.png"', false)
+            ->assertSee('data-us-preview-image="diesel-second.png"', false)
+            ->assertSee('data-us-preview-image="repair.png"', false)
+            ->assertSee('statement.pdf')->assertDontSee('data-us-preview-image="statement.pdf"', false)
+            ->assertSee('id="us-receipt-dialog"', false)
             ->assertSee('Preview Report')->assertDontSee('Electricity by meter')->assertDontSee("Owner's Utility Summary");
         $billRow = DB::table('power_utility_bills')->find($billId);
         $dieselRow = DB::table('power_diesel_purchases')->find($dieselParameters['id']);
@@ -407,8 +420,10 @@ class ServiceChargeReportingTest extends TestCase
         }
 
         auth()->logout();
-        $this->getJson(route('admin.utility-stats.expenses.receipt', ['kind' => 'miscellaneous', 'id' => $other->id]))
-            ->assertNotFound();
+        foreach ([[], ['preview' => 1]] as $query) {
+            $this->getJson(route('admin.utility-stats.expenses.receipt', ['kind' => 'miscellaneous', 'id' => $other->id] + $query))
+                ->assertNotFound();
+        }
     }
 
     public function test_utility_report_preview_returns_the_pdf_before_a_report_is_saved(): void

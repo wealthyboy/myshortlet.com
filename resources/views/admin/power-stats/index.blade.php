@@ -6,7 +6,14 @@
 .utility-stats .us-drop{display:block;margin:14px 0;cursor:pointer}
 .utility-stats .us-drop:hover,.utility-stats .us-drop.is-dragging{border-color:#557aab;background:#edf5ff}
 .utility-stats .us-receipt-input:focus-visible + .us-drop{outline:2px solid #32629b;outline-offset:3px}
-.utility-stats .us-receipt-list{padding-left:20px;overflow-wrap:anywhere}
+.utility-stats .us-receipt-list{display:flex;flex-wrap:wrap;gap:10px;list-style:none;padding:0;max-width:420px;overflow-wrap:anywhere}
+.utility-stats .us-receipt-list li{max-width:140px}
+.utility-stats .us-receipt-list .text-danger{max-width:none;flex-basis:100%}
+.utility-stats .us-receipt-thumb{display:block;width:76px;height:76px;margin:0 0 4px;padding:0;overflow:hidden;border:1px solid #d6dce3;border-radius:8px;background:#f3f5f8;cursor:zoom-in}
+.utility-stats .us-receipt-thumb img{display:block;width:100%;height:100%;object-fit:contain}
+.utility-stats .us-receipt-thumb:focus-visible{outline:2px solid #32629b;outline-offset:2px}
+.utility-stats .us-receipt-dialog h4{overflow-wrap:anywhere;min-width:0}
+.utility-stats .us-receipt-image{display:block;max-width:100%;max-height:72vh;object-fit:contain;margin:10px auto}
 .utility-stats .us-misc-date{max-width:250px;margin-bottom:16px}
 .utility-stats .us-misc-item{padding:14px 0;border-top:1px solid #e4e8ed}
 .utility-stats .us-misc-item .us-amount{max-width:220px}
@@ -80,9 +87,20 @@
         </form>
     </div>
 </dialog>
+@if($scope === 'owner')
+    <dialog id="us-receipt-dialog" class="us-preview-dialog us-receipt-dialog" aria-labelledby="us-receipt-title">
+        <div class="us-preview-header">
+            <h4 id="us-receipt-title">Receipt preview</h4>
+            <form method="dialog"><button type="submit" class="btn btn-default" autofocus>Close</button></form>
+        </div>
+        <p id="us-receipt-status" role="status" hidden></p>
+        <img id="us-receipt-image" class="us-receipt-image" alt="" hidden>
+        <a id="us-open-receipt" class="btn btn-default" target="_blank" rel="noopener" hidden>Open full size</a>
+    </dialog>
+@endif
 </div>
 <script defer src="{{ asset('js/admin/avm-utility-report.js') }}"></script>
 @if($scope === 'owner')
-    <script defer src="{{ asset('js/admin/avm-utility-expenses.js') }}"></script>
+    <script defer src="{{ asset('js/admin/avm-utility-expenses.js') }}?v=2"></script>
 @endif
 @endsection

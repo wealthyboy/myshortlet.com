@@ -17,11 +17,23 @@
         <td>₦{{ number_format($expense->amount, 2) }}</td>
     @endif
     <td>
-        @forelse($receipts as $receipt)
-            <div><a href="{{ $receipt['url'] }}">{{ $receipt['name'] }}</a></div>
-        @empty
+        @if($receipts)
+            <ul class="us-receipt-list">
+                @foreach($receipts as $receipt)
+                    <li>
+                        @if($receipt['preview_url'])
+                            <a href="{{ $receipt['preview_url'] }}" class="us-receipt-thumb"
+                               data-us-preview-image="{{ $receipt['name'] }}" aria-label="Preview {{ $receipt['name'] }}">
+                                <img src="{{ $receipt['preview_url'] }}" alt="" loading="lazy" decoding="async" width="76" height="76">
+                            </a>
+                        @endif
+                        <a href="{{ $receipt['url'] }}">{{ $receipt['name'] }}</a>
+                    </li>
+                @endforeach
+            </ul>
+        @else
             <span class="us-muted">—</span>
-        @endforelse
+        @endif
         @if(count($receipts) < 10)
             <details class="us-attach-existing">
                 <summary>Add receipts</summary>

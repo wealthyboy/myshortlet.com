@@ -31,7 +31,12 @@ final class UtilityExpenseReceipts
             if ($index) {
                 $parameters['attachment'] = $index;
             }
-            $links[] = ['name' => $file['name'], 'url' => route($route, $parameters)];
+            $isImage = preg_match('/\.(jpe?g|png)$/iD', $file['path']) || preg_match('/\.(jpe?g|png)$/iD', $file['name']);
+            $links[] = [
+                'name' => $file['name'],
+                'url' => route($route, $parameters),
+                'preview_url' => $isImage ? route($route, $parameters + ['preview' => 1]) : null,
+            ];
         }
 
         return $links;
