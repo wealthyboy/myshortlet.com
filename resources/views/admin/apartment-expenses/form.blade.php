@@ -9,6 +9,9 @@
             <input type="hidden" name="unit" value="{{ $unit }}">
             <input type="hidden" name="start_date" value="{{ $start }}">
             <input type="hidden" name="end_date" value="{{ $end }}">
+            @if($isDraft ?? false)
+                <input type="hidden" name="report_context" value="utility_monthly">
+            @endif
             <fieldset data-expense-fields>
                 <div data-expense-items>
                     <div class="us-misc-row" data-expense-item>

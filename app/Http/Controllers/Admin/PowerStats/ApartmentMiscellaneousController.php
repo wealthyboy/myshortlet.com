@@ -19,6 +19,7 @@ class ApartmentMiscellaneousController extends Controller
             'unit' => ['required', Rule::in(array_keys(UtilityStats::UNITS))],
             'start_date' => 'required|date_format:Y-m-d',
             'end_date' => 'required|date_format:Y-m-d|after_or_equal:start_date',
+            'report_context' => 'nullable|in:utility_monthly',
             'items' => 'required|array|min:1|max:50',
             'items.*.expense_date' => 'required|date_format:Y-m-d|after_or_equal:start_date|before_or_equal:end_date',
             'items.*.description' => 'required|string|max:255',
@@ -46,7 +47,10 @@ class ApartmentMiscellaneousController extends Controller
         $message = count($items) === 1 ? 'Expense saved.' : count($items).' expenses saved.';
         if (!$request->expectsJson()) return back()->with('success', $message);
 
-        $rows = ApartmentMiscellaneousExpenses::forReport('apartment', $data['unit'], $data['start_date'], $data['end_date']);
+        $rows = ApartmentMiscellaneousExpenses::forReport(
+            'apartment', $data['unit'], $data['start_date'], $data['end_date'],
+            ($data['report_context'] ?? null) === 'utility_monthly'
+        );
         foreach ($rows as $row) {
             $row->display_date = AdminDate::date($row->expense_date);
         }

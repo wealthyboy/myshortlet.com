@@ -7,14 +7,18 @@ use App\Support\AdminDate;
 use App\Support\ApartmentMiscellaneousExpenses;
 use App\Support\ServiceChargeBalance;
 use App\Support\UtilityExpenseReceipts;
+use App\Support\UtilityReportEntries;
 use App\Support\UtilityStats;
 use Carbon\Carbon;
 use Carbon\CarbonImmutable;
+use Illuminate\Database\Query\Builder;
 use Illuminate\Http\Request;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 class PowerStatsController extends Controller
 {
@@ -30,6 +34,13 @@ class PowerStatsController extends Controller
         'estimated-electricity-bill' => 'Estimated electricity bill',
         'diesel' => 'Diesel purchase',
         'miscellaneous' => 'Miscellaneous expense',
+    ];
+
+    private const EXPENSE_DATES = [
+        'electricity-bill' => 'bill_date',
+        'estimated-electricity-bill' => 'bill_date',
+        'diesel' => 'purchase_date',
+        'miscellaneous' => 'expense_date',
     ];
 
     private const REPORT_PERIOD_RULES = [
@@ -82,6 +93,13 @@ class PowerStatsController extends Controller
         ['start' => $start, 'end' => $end, 'scope' => $scope, 'unit' => $unit, 'rows' => $rows,
             'dieselRows' => $dieselRows, 'miscRows' => $miscRows, 'billRows' => $billRows] = $data;
         $title = $scope === 'owner' ? "Owner's Report" : ($scope === 'all_apartments' ? 'All Apartments' : UtilityStats::display($unit));
+        $entries = [];
+        foreach (['billRows' => 'electricity-bill', 'estimatedBillRows' => 'estimated-electricity-bill',
+            'dieselRows' => 'diesel', 'miscRows' => 'miscellaneous', 'apartmentExpenses' => 'apartment-expense'] as $key => $kind) {
+            foreach ($data[$key] as $entry) {
+                $entries[] = ['scope' => $scope, 'kind' => $kind, 'entry_id' => $entry->id];
+            }
+        }
         $this->storeReport($this->renderReport($data)->output(), [
             'title' => $title,
             'scope' => $scope,
@@ -94,7 +112,7 @@ class PowerStatsController extends Controller
             'diesel_total' => $dieselRows->sum('total_cost'),
             'misc_total' => $miscRows->sum('amount'),
             'bill_total' => $billRows->sum('amount'),
-        ]);
+        ], $entries);
 
         return redirect()->route('admin.utility-stats.index')->with('success', 'Report generated and saved. Download it from the report list.');
     }
@@ -133,16 +151,28 @@ class PowerStatsController extends Controller
         return view('admin.power-stats.yearly', compact('report', 'summary'));
     }
 
-    private function storeReport(string $pdf, array $attributes): int
+    private function storeReport(string $pdf, array $attributes, array $entries = []): int
     {
         $path = 'utility-stats/generated/'.Str::uuid().'.pdf';
         abort_unless(Storage::disk('local')->put($path, $pdf), 500, 'Unable to save the utility report.');
         try {
-            return DB::table('power_saved_reports')->insertGetId($attributes + [
-                'file_path' => $path,
-                'created_at' => now(),
-                'updated_at' => now(),
-            ]);
+            return DB::transaction(function () use ($attributes, $entries, $path) {
+                $id = DB::table('power_saved_reports')->insertGetId($attributes + [
+                    'file_path' => $path,
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ]);
+                foreach (array_chunk($entries, 200) as $chunk) {
+                    $rows = array_map(fn ($entry) => $entry + ['report_id' => $id], $chunk);
+                    if (DB::table('power_report_entries')->insertOrIgnore($rows) !== count($rows)) {
+                        throw ValidationException::withMessages([
+                            'report' => 'Some entries were saved in another report. Preview the monthly report again.',
+                        ])->redirectTo(route('admin.utility-stats.create'));
+                    }
+                }
+
+                return $id;
+            }, 3);
         } catch (\Throwable $e) {
             Storage::disk('local')->delete($path);
             throw $e;
@@ -159,38 +189,17 @@ class PowerStatsController extends Controller
 
     public function deleteReport($id)
     {
-        [$paths, $dieselCount, $miscCount] = DB::transaction(function () use ($id) {
+        $path = DB::transaction(function () use ($id) {
             $report = DB::table('power_saved_reports')->lockForUpdate()->find($id);
             abort_unless($report, 404);
-            $paths = [$report->file_path];
-            $dieselCount = 0;
-            $miscCount = 0;
-            if ($report->scope === 'owner') {
-                $range = [$report->start_date, $report->end_date];
-                foreach (['diesel' => 'purchase_date', 'miscellaneous' => 'expense_date'] as $kind => $dateColumn) {
-                    $query = $this->expenses($kind)->whereBetween($dateColumn, $range);
-                    $count = 0;
-                    $query->lockForUpdate()->chunkById(200, function ($expenses) use ($kind, &$paths, &$count) {
-                        foreach ($expenses as $expense) {
-                            $paths = array_merge($paths, array_column(UtilityExpenseReceipts::forExpense($expense), 'path'));
-                        }
-                        $count += $this->expenses($kind)->whereIn('id', $expenses->pluck('id'))->delete();
-                    });
-                    if ($kind === 'diesel') {
-                        $dieselCount = $count;
-                    } else {
-                        $miscCount = $count;
-                    }
-                }
-            } elseif ($report->scope === 'apartment') {
-                $miscCount = ApartmentMiscellaneousExpenses::deleteForReport($report);
-            }
             DB::table('power_saved_reports')->where('id', $id)->delete();
-            return [array_values(array_unique($paths)), $dieselCount, $miscCount];
+
+            return $report->file_path;
         });
-        Storage::disk('local')->delete($paths);
+        Storage::disk('local')->delete($path);
+
         return redirect()->route('admin.utility-stats.index')
-            ->with('success', "Saved report deleted. Diesel purchases removed: {$dieselCount}. Miscellaneous expenses removed: {$miscCount}.");
+            ->with('success', 'Saved report deleted. Its source records and receipts are still saved.');
     }
 
     private function scope(Request $request)
@@ -256,22 +265,22 @@ class PowerStatsController extends Controller
         $base = UtilityStats::transactions($start,$end,$scope,$unit);
         $summary = UtilityStats::vendingTotals($base);
         $transactions = (clone $base)->orderBy('token_date','desc')->paginate(40)->appends($request->only(['month','start_date','end_date','scope','unit']));
-        $diesel = $scope === 'owner' ? DB::table('power_diesel_purchases')->whereBetween('purchase_date',[$start,$end])->sum('total_cost') : 0;
-        $misc = $scope === 'owner' ? DB::table('power_miscellaneous_expenses')->whereBetween('expense_date',[$start,$end])->sum('amount') : 0;
-        $dieselRows = $scope === 'owner' ? DB::table('power_diesel_purchases')->whereBetween('purchase_date',[$start,$end])->orderBy('purchase_date','desc')->get() : collect();
-        $miscRows = $scope === 'owner' ? DB::table('power_miscellaneous_expenses')->whereBetween('expense_date',[$start,$end])->orderBy('expense_date','desc')->get() : collect();
-        $electricityBill = $scope === 'owner' ? DB::table('power_utility_bills')->whereBetween('bill_date',[$start,$end])->sum('amount') : 0;
-        $billRows = $scope === 'owner' ? DB::table('power_utility_bills')->whereBetween('bill_date',[$start,$end])->orderBy('bill_date','desc')->get() : collect();
-        $estimatedQuery = DB::table('power_estimated_utility_bills')->whereBetween('bill_date', [$start, $end]);
-        if ($scope === 'apartment') $estimatedQuery->where('unit', UtilityStats::normalized($unit));
-        $estimatedElectricityBill = (clone $estimatedQuery)->sum('amount');
-        $estimatedBillRows = (clone $estimatedQuery)->orderBy('bill_date', 'desc')->get();
+        $isDraft = $request->routeIs('admin.utility-stats.create');
+        $range = [$start, $end];
+        $dieselRows = $this->ownerExpenses('diesel', $range, $scope, $isDraft, 'desc');
+        $miscRows = $this->ownerExpenses('miscellaneous', $range, $scope, $isDraft, 'desc');
+        $billRows = $this->ownerExpenses('electricity-bill', $range, $scope, $isDraft, 'desc');
+        $diesel = $dieselRows->sum('total_cost');
+        $misc = $miscRows->sum('amount');
+        $electricityBill = $billRows->sum('amount');
+        $estimatedBillRows = $this->estimatedBills($range, $scope, $unit, $isDraft)->orderByDesc('bill_date')->get();
+        $estimatedElectricityBill = $estimatedBillRows->sum('amount');
         $totalPowerExpenditure = $electricityBill + $diesel + $misc;
         $sync = DB::table('power_sync_runs')->orderByDesc('id')->first();
         $allCount = DB::table('power_transactions')->count();
         $apartmentsVended = $scope === 'all_apartments' ? UtilityStats::vendingByApartment($start, $end) : collect();
-        $apartmentExpenses = ApartmentMiscellaneousExpenses::forReport($scope, $unit, $start, $end);
-        return view('admin.power-stats.index',compact('month','start','end','scope','unit','summary','transactions','diesel','misc','dieselRows','miscRows','sync','allCount','electricityBill','billRows','estimatedElectricityBill','estimatedBillRows','totalPowerExpenditure','apartmentExpenses','apartmentsVended'));
+        $apartmentExpenses = ApartmentMiscellaneousExpenses::forReport($scope, $unit, $start, $end, $isDraft);
+        return view('admin.power-stats.index',compact('month','start','end','scope','unit','summary','transactions','diesel','misc','dieselRows','miscRows','sync','allCount','electricityBill','billRows','estimatedElectricityBill','estimatedBillRows','totalPowerExpenditure','apartmentExpenses','apartmentsVended','isDraft'));
     }
 
     public function importCsv(Request $request, PowerImporter $importer)
@@ -322,7 +331,7 @@ class PowerStatsController extends Controller
                 'receipts' => UtilityExpenseReceipts::links('electricity-bill', $bill),
             ],
             'row_html' => $inPeriod ? $this->expenseRow('electricity-bill', $bill) : null,
-            'totals' => $this->expenseTotals($period),
+            'totals' => $this->expenseTotals($period, $request->boolean('report_draft')),
         ], 201);
     }
 
@@ -345,7 +354,7 @@ class PowerStatsController extends Controller
             'message' => $inPeriod ? 'Estimated electricity bill saved.' : 'Estimate saved outside the selected report period.',
             'in_period' => $inPeriod,
             'row_html' => $inPeriod ? $this->expenseRow('estimated-electricity-bill', $bill) : null,
-            'totals' => $this->expenseTotals($period),
+            'totals' => $this->expenseTotals($period, $request->boolean('report_draft')),
         ], 201);
     }
 
@@ -398,7 +407,7 @@ class PowerStatsController extends Controller
                 'receipts' => $receipts,
             ],
             'row_html' => $inPeriod ? $this->expenseRow('diesel', $purchase) : null,
-            'totals' => $period ? $this->expenseTotals($period) : null,
+            'totals' => $period ? $this->expenseTotals($period, $request->boolean('report_draft')) : null,
         ], 201);
     }
 
@@ -493,17 +502,41 @@ class PowerStatsController extends Controller
 
         $message = self::EXPENSE_LABELS[$kind].' deleted.';
         if ($request->expectsJson()) {
-            return response()->json(['message' => $message, 'totals' => $this->expenseTotals($period)]);
+            return response()->json(['message' => $message, 'totals' => $this->expenseTotals($period, $request->boolean('report_draft'))]);
         }
 
         return back()->with('success', $message);
     }
 
-    private function expenses(string $kind): \Illuminate\Database\Query\Builder
+    private function expenses(string $kind): Builder
     {
         abort_unless(isset(self::EXPENSE_TABLES[$kind]), 404);
 
         return DB::table(self::EXPENSE_TABLES[$kind]);
+    }
+
+    private function periodExpenses(string $kind, array $range, string $scope, bool $pendingOnly): Builder
+    {
+        $query = $this->expenses($kind)->whereBetween(self::EXPENSE_DATES[$kind], $range);
+
+        return $pendingOnly ? UtilityReportEntries::pending($query, $scope, $kind) : $query;
+    }
+
+    private function ownerExpenses(string $kind, array $range, string $scope, bool $pendingOnly, string $direction = 'asc'): Collection
+    {
+        return $scope === 'owner'
+            ? $this->periodExpenses($kind, $range, $scope, $pendingOnly)->orderBy(self::EXPENSE_DATES[$kind], $direction)->get()
+            : collect();
+    }
+
+    private function estimatedBills(array $range, string $scope, ?string $unit, bool $pendingOnly): Builder
+    {
+        $query = $this->periodExpenses('estimated-electricity-bill', $range, $scope, $pendingOnly);
+        if ($scope === 'apartment') {
+            $query->where('unit', UtilityStats::normalized($unit));
+        }
+
+        return $query;
     }
 
     private function saveExpenses(string $kind, array $entries): array
@@ -539,13 +572,13 @@ class PowerStatsController extends Controller
         return !$period || ($date >= $period['report_start_date'] && $date <= $period['report_end_date']);
     }
 
-    private function expenseTotals(array $period): array
+    private function expenseTotals(array $period, bool $pendingOnly): array
     {
         $range = [$period['report_start_date'], $period['report_end_date']];
-        $bill = (float) $this->expenses('electricity-bill')->whereBetween('bill_date', $range)->sum('amount');
-        $estimate = (float) $this->expenses('estimated-electricity-bill')->whereBetween('bill_date', $range)->sum('amount');
-        $diesel = (float) $this->expenses('diesel')->whereBetween('purchase_date', $range)->sum('total_cost');
-        $misc = (float) $this->expenses('miscellaneous')->whereBetween('expense_date', $range)->sum('amount');
+        $bill = (float) $this->periodExpenses('electricity-bill', $range, 'owner', $pendingOnly)->sum('amount');
+        $estimate = (float) $this->periodExpenses('estimated-electricity-bill', $range, 'owner', $pendingOnly)->sum('amount');
+        $diesel = (float) $this->periodExpenses('diesel', $range, 'owner', $pendingOnly)->sum('total_cost');
+        $misc = (float) $this->periodExpenses('miscellaneous', $range, 'owner', $pendingOnly)->sum('amount');
 
         return ['bill' => $bill, 'estimated' => $estimate, 'diesel' => $diesel, 'misc' => $misc, 'expenditure' => $bill + $diesel + $misc,
             'balance' => (float) UtilityStats::transactions(...$range)->sum('amount') - ($bill + $diesel + $misc)];
@@ -635,21 +668,19 @@ class PowerStatsController extends Controller
         [, $start, $end] = UtilityStats::range($request);
         [$scope, $unit] = $this->scope($request);
 
-        return $this->reportDataForPeriod($start, $end, $scope, $unit);
+        return $this->reportDataForPeriod($start, $end, $scope, $unit, true);
     }
 
-    private function reportDataForPeriod(string $start, string $end, string $scope, ?string $unit): array
+    private function reportDataForPeriod(string $start, string $end, string $scope, ?string $unit, bool $pendingOnly = false): array
     {
         $rows = UtilityStats::transactions($start, $end, $scope, $unit)->orderBy('external_label')->orderBy('token_date')->get();
         $range = [$start, $end];
-        $dieselRows = $scope === 'owner' ? $this->expenses('diesel')->whereBetween('purchase_date', $range)->orderBy('purchase_date')->get() : collect();
-        $miscRows = $scope === 'owner' ? $this->expenses('miscellaneous')->whereBetween('expense_date', $range)->orderBy('expense_date')->get() : collect();
-        $billRows = $scope === 'owner' ? $this->expenses('electricity-bill')->whereBetween('bill_date', $range)->orderBy('bill_date')->get() : collect();
-        $estimatedQuery = $this->expenses('estimated-electricity-bill')->whereBetween('bill_date', $range);
-        if ($scope === 'apartment') $estimatedQuery->where('unit', UtilityStats::normalized($unit));
-        $estimatedBillRows = $estimatedQuery->orderBy('unit')->orderBy('bill_date')->get();
+        $dieselRows = $this->ownerExpenses('diesel', $range, $scope, $pendingOnly);
+        $miscRows = $this->ownerExpenses('miscellaneous', $range, $scope, $pendingOnly);
+        $billRows = $this->ownerExpenses('electricity-bill', $range, $scope, $pendingOnly);
+        $estimatedBillRows = $this->estimatedBills($range, $scope, $unit, $pendingOnly)->orderBy('unit')->orderBy('bill_date')->get();
         $serviceCharge = $this->apartmentServiceCharge($scope, $unit, $end);
-        $apartmentExpenses = ApartmentMiscellaneousExpenses::forReport($scope, $unit, $start, $end);
+        $apartmentExpenses = ApartmentMiscellaneousExpenses::forReport($scope, $unit, $start, $end, $pendingOnly);
 
         return compact('start', 'end', 'scope', 'unit', 'rows', 'dieselRows', 'miscRows', 'billRows', 'estimatedBillRows', 'serviceCharge', 'apartmentExpenses');
     }

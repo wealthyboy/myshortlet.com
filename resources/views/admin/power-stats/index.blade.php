@@ -29,9 +29,14 @@
 .utility-stats [hidden]{display:none!important}
 .utility-stats #electricity-transactions,.utility-stats #apartments-with-purchases{scroll-margin-top:20px}
 </style>
-<div class="container-fluid utility-stats" data-report-start="{{ $start }}" data-report-end="{{ $end }}">
+<div class="container-fluid utility-stats" data-report-start="{{ $start }}" data-report-end="{{ $end }}" data-report-draft="{{ $isDraft ? '1' : '0' }}">
 @php($statisticsPage = request()->routeIs('admin.utility-stats.statistics'))
 <h3 style="font-weight:700;margin:0 0 5px">{{ $statisticsPage ? 'Electricity Details' : 'Create Utility Report' }}</h3><p><a href="{{ route('admin.utility-stats.index', ['month' => $month]) }}" class="btn btn-default">← Electricity Stats</a></p><p class="us-muted">Electricity purchases and owner operating expenses. {{number_format($allCount)}} transactions stored across all dates.</p>
+@if($isDraft)
+    <p>Only entries awaiting a report appear below.
+        <a href="{{ route('admin.utility-stats.statistics', ['month' => $month, 'start_date' => $start, 'end_date' => $end, 'scope' => $scope, 'unit' => $unit]) }}">View expense history</a>
+    </p>
+@endif
 @if(session('success'))<div class="alert alert-success">{{session('success')}}</div>@endif
 @if($errors->any())<div class="alert alert-danger">{{implode(' ', $errors->all())}}</div>@endif
 @if($scope === 'apartment')
@@ -61,6 +66,7 @@
 <div class="us-field"><label>To</label><input class="form-control" type="date" name="end_date" id="us-to" value="{{$end}}" required></div>
 <div class="us-field"><label>Report type</label><select class="form-control" name="scope" id="us-scope"><option value="owner" {{$scope==='owner'?'selected':''}}>Owner's Report</option><option value="all_apartments" {{$scope==='all_apartments'?'selected':''}}>All Apartments</option><option value="apartment" {{$scope==='apartment'?'selected':''}}>Individual Apartment</option></select></div>
 <div class="us-field" id="us-unit-wrap" @if($scope !== 'apartment') hidden @endif><label>Apartment</label><select class="form-control" name="unit" id="us-unit"><option value="">Select apartment</option>@foreach(\App\Support\UtilityStats::UNITS as $key=>$value)<option value="{{$key}}" {{\App\Support\UtilityStats::normalized($unit)===$key?'selected':''}}>{{$value[0]}} — {{$value[1]}}</option>@endforeach</select></div>
+<button type="submit" class="btn btn-default">Apply Filters</button>
 
 </form>
 <div class="us-actions" style="margin-top:15px">
@@ -99,6 +105,6 @@
 </div>
 <script defer src="{{ asset('js/admin/avm-utility-report.js') }}?v=202612132315"></script>
 @if($scope === 'owner')
-    <script defer src="{{ asset('js/admin/avm-utility-expenses.js') }}?v=2"></script>
+    <script defer src="{{ asset('js/admin/avm-utility-expenses.js') }}?v=3"></script>
 @endif
 @endsection

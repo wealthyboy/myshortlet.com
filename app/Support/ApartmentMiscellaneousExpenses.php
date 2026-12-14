@@ -7,13 +7,17 @@ use Illuminate\Support\Facades\DB;
 
 class ApartmentMiscellaneousExpenses
 {
-    public static function forReport(string $scope, $unit, string $start, string $end): Collection
+    public static function forReport(string $scope, $unit, string $start, string $end, bool $pendingOnly = false): Collection
     {
         if ($scope !== 'apartment') return collect();
 
-        return self::query($unit, $start, $end)
-            ->orderBy('expense_date')->orderBy('id')
-            ->get(['expense_date', 'description', 'amount']);
+        $query = self::query($unit, $start, $end);
+        if ($pendingOnly) {
+            UtilityReportEntries::pending($query, $scope, 'apartment-expense');
+        }
+
+        return $query->orderBy('expense_date')->orderBy('id')
+            ->get(['id', 'expense_date', 'description', 'amount']);
     }
 
     public static function deleteForReport($report): int

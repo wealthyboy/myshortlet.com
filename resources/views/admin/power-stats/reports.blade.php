@@ -17,7 +17,7 @@
  <div class="ur-top">
   <h3 style="font-weight:700;margin:0 0 12px">Electricity Stats</h3>
   <div class="ur-actions">
-   <a href="{{route('admin.utility-stats.create')}}" class="btn btn-primary">+ Create Report</a>
+   <a href="{{ route('admin.utility-stats.create', ['month' => $month]) }}" class="btn btn-primary">+ Create Report</a>
    <form method="POST" action="{{ route('admin.utility-stats.yearly.store') }}">
     @csrf
     <button type="submit" class="btn btn-primary">Generate Yearly Report</button>
@@ -103,7 +103,7 @@
      <td>{{ \App\Support\AdminDate::timestamp($report->created_at) }}</td>
      <td><div class="ur-actions">
       <a class="btn btn-sm btn-info" href="{{route('admin.utility-stats.reports.download',$report->id)}}">Download PDF</a>
-      <form method="POST" action="{{route('admin.utility-stats.reports.delete',$report->id)}}" data-confirm="{{ $report->scope === 'owner' ? 'Permanently delete this saved report and all diesel purchases, receipts, and owner miscellaneous expenses in its date range? Future reports for these dates will no longer include them.' : ($report->scope === 'apartment' ? 'Permanently delete this report and all miscellaneous expenses for this apartment in its date range? Future reports for these dates will no longer include them.' : 'Permanently delete this saved report? Source records will remain.') }}" onsubmit="return confirm(this.dataset.confirm);">@csrf @method('DELETE')<button type="submit" class="btn btn-sm btn-danger">Delete</button></form>
+      <form method="POST" action="{{route('admin.utility-stats.reports.delete',$report->id)}}" data-confirm="Permanently delete this saved PDF? The source records and receipts will still be available in expense history." onsubmit="return confirm(this.dataset.confirm);">@csrf @method('DELETE')<button type="submit" class="btn btn-sm btn-danger">Delete</button></form>
      </div></td></tr>
     @empty
      <tr><td colspan="8" class="text-center ur-muted" style="padding:30px">No reports found. Select <strong>Create Report</strong> to generate and save your first PDF.</td></tr>

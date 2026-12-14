@@ -214,6 +214,7 @@
         const body = new FormData(form);
         body.set('report_start_date', page.dataset.reportStart);
         body.set('report_end_date', page.dataset.reportEnd);
+        body.set('report_draft', page.dataset.reportDraft);
         const controls = Array.from(form.querySelectorAll('input:not([type="hidden"]):enabled, button:enabled'));
         controls.forEach(control => { control.disabled = true; });
         const status = section.querySelector('[data-us-expense-status]');
