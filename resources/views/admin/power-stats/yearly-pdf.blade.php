@@ -3,6 +3,7 @@
 <head>
     <meta charset="utf-8">
     <title>{{ $title }}</title>
+    @include('admin.power-stats.balance-colors')
     <style>
         @page { margin: 32pt; }
         body { color: #1c2934; font: 10pt "DejaVu Sans", sans-serif; }
@@ -16,8 +17,6 @@
         tbody tr:nth-child(even) { background: #f4f7fa; }
         tfoot { background: #dce8f4; font-weight: bold; }
         .yearly-result { font-size: 12pt; margin: 16pt 0 7pt; }
-        .yearly-positive { color: #137047; }
-        .yearly-negative { color: #a6251f; }
         .yearly-note { color: #465568; line-height: 1.5; margin: 0; }
     </style>
 </head>

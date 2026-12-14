@@ -1,5 +1,7 @@
-<!DOCTYPE html><html><head><meta charset="utf-8"><style>
-body{font-family:DejaVu Sans,sans-serif;font-size:11px;color:#1c2934} .summary-card{width:24%;display:inline-block;vertical-align:top;border:1px solid #d5dce3;padding:9px 5px;box-sizing:border-box;min-height:63px;margin-right:0.5%} .summary-label{font-size:11px;color:#59636e;margin-bottom:7px} .summary-value{font-size:16px;font-weight:bold;color:#18242d} .owner-summary th{background:#eef2f7;color:#172533;text-align:left} .owner-summary td:last-child{text-align:right} .owner-summary .subtotal td{background:#dce8f4;font-weight:bold} .negative{color:#b42318;font-weight:bold} .positive{color:#13804a;font-weight:bold} .report-section{page-break-inside:avoid}h1{color:#24527a;font-size:22px}h2{font-size:17px}table{width:100%;border-collapse:collapse;margin:8px 0 16px}td,th{border:1px solid #ccd6df;padding:7px;font-size:10.5px}th{background:#4478ae;color:white}tr:nth-child(even){background:#edf3f9}.subtotal{font-weight:bold;background:#d9e7f5}
+<!DOCTYPE html><html><head><meta charset="utf-8">
+@include('admin.power-stats.balance-colors')
+<style>
+body{font-family:DejaVu Sans,sans-serif;font-size:11px;color:#1c2934} .summary-card{width:24%;display:inline-block;vertical-align:top;border:1px solid #d5dce3;padding:9px 5px;box-sizing:border-box;min-height:63px;margin-right:0.5%} .summary-label{font-size:11px;color:#59636e;margin-bottom:7px} .summary-value{font-size:16px;font-weight:bold;color:#18242d} .owner-summary th{background:#eef2f7;color:#172533;text-align:left} .owner-summary td:last-child{text-align:right} .owner-summary .subtotal td{background:#dce8f4;font-weight:bold} .report-section{page-break-inside:avoid}h1{color:#24527a;font-size:22px}h2{font-size:17px}table{width:100%;border-collapse:collapse;margin:8px 0 16px}td,th{border:1px solid #ccd6df;padding:7px;font-size:10.5px}th{background:#4478ae;color:white}tr:nth-child(even){background:#edf3f9}.subtotal{font-weight:bold;background:#d9e7f5}
 .summary-card{width:22%}thead{display:table-header-group}h2{page-break-after:avoid}.receipt-appendix{page-break-before:always}.receipt-group{margin-top:18px}.receipt-card{page-break-inside:avoid;margin:6px 0 10px;border:1px solid #ccd6df;padding:6px}.receipt-card img{max-width:88%;max-height:300px;width:auto;height:auto;display:block;margin:5px auto}.receipt-group{page-break-after:avoid}.receipt-meta{font-size:10px;color:#4a5969}.receipt-title{font-size:12px;font-weight:bold}
 </style></head><body>
 @php
@@ -42,7 +44,7 @@ $otherTotal = $miscRows->filter(fn($m) => !in_array(($m->category ?? 'other'), [
 <tr><th>Other miscellaneous</th><td>₦{{ number_format($otherTotal,2) }}</td></tr>
 <tr class="subtotal"><td>Total power expenditure</td><td>₦{{ number_format($expenditure,2) }}</td></tr>
 <tr><th>Electricity Revenue</th><td>₦{{ number_format($electricityRevenue,2) }}</td></tr>
-<tr class="subtotal"><td>Balance (revenue − expenditure)</td><td class="{{ round($balance,2) < 0 ? 'negative' : (round($balance,2) > 0 ? 'positive' : '') }}">{{ round($balance,2) < 0 ? '−' : '' }}₦{{ number_format(abs($balance),2) }}</td></tr>
+<tr class="subtotal"><td>Balance (revenue − expenditure)</td><td class="{{ \App\Support\UtilityStats::balanceClass($balance) }}">{{ round($balance,2) < 0 ? '−' : '' }}₦{{ number_format(abs($balance),2) }}</td></tr>
 </tbody></table>
 <p>Electricity vended via myxtate: ₦{{ number_format($vended,2) }} | Total purchased: {{ number_format($kwhTotal,2) }} kWh | Transactions: {{ $rows->count() }}</p>
 <p>Electricity bills, diesel and miscellaneous expenses are counted once. Missing entries within the selected date range appear as ₦0.00.</p>

@@ -66,6 +66,13 @@ class UtilityStats
         return $value === null ? '—' : rtrim(rtrim(number_format($value, 4), '0'), '.');
     }
 
+    public static function balanceClass(float $amount): string
+    {
+        $amount = round($amount, 2);
+
+        return $amount > 0 ? 'utility-profit' : ($amount < 0 ? 'utility-loss' : '');
+    }
+
     public static function vendingTotals(Builder $transactions): object
     {
         return (clone $transactions)

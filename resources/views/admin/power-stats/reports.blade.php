@@ -1,5 +1,6 @@
 @extends('admin.layouts.app')
 @section('content')
+@include('admin.power-stats.balance-colors')
 <style>
 .ur-index{padding:24px 28px 45px}.ur-index .ur-panel{background:white;border:1px solid #e4e8ed;border-radius:10px;padding:23px;margin-bottom:18px}.ur-index .ur-top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}.ur-index .ur-muted{color:#657080}.ur-index .ur-filters{display:flex;flex-wrap:wrap;gap:10px;align-items:end}.ur-index .ur-filters>div{flex:1;min-width:145px}.ur-index label{display:block;font-weight:600;margin-bottom:5px}.ur-index .form-control{height:40px}.ur-index .table th,.ur-index .table td{padding:12px;vertical-align:middle}.ur-index .ur-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.ur-index .btn{font-weight:600}.ur-index .ur-scroll{width:100%;max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}.ur-index .ur-report-table{width:100%;min-width:1120px;border-collapse:collapse}.ur-index .ur-report-table thead th{font-size:12px!important;font-weight:800!important;letter-spacing:.025em;line-height:1.3;white-space:nowrap;color:#303b49;padding:11px 10px!important}.ur-index .ur-report-table tbody td{font-size:13px;padding:11px 10px!important}.ur-index .ur-report-table .ur-money{white-space:nowrap;font-variant-numeric:tabular-nums}.ur-index .ur-report-table .ur-period{white-space:nowrap}.ur-index .ur-report-table .ur-actions{flex-wrap:nowrap;white-space:nowrap}.ur-index .ur-report-table .ur-actions .btn{font-size:11px;padding:7px 10px}.ur-index .ur-scroll:focus-visible{outline:2px solid #2486ba;outline-offset:2px}@media(max-width:900px){.ur-index{padding:14px}.ur-index .ur-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:520px){.ur-index .ur-cards{grid-template-columns:1fr}.ur-index .ur-panel{padding:14px}.ur-index .ur-report-table{min-width:1050px}.ur-index .ur-report-table thead th{font-size:11px!important}.ur-index .ur-report-table tbody td{font-size:12px}}
 .ur-monthly-header{display:flex;justify-content:space-between;align-items:center;gap:15px;flex-wrap:wrap}
@@ -98,7 +99,7 @@
        @endif
      </td>
      <td class="ur-money">₦{{number_format($expenses, 2)}}</td>
-     <td class="ur-money {{$balance > 0 ? 'text-success' : ($balance < 0 ? 'text-danger' : '')}}">₦{{number_format($balance, 2)}}</td>
+     <td class="ur-money {{ \App\Support\UtilityStats::balanceClass($balance) }}">₦{{number_format($balance, 2)}}</td>
      <td>{{ \App\Support\AdminDate::timestamp($report->created_at) }}</td>
      <td><div class="ur-actions">
       <a class="btn btn-sm btn-info" href="{{route('admin.utility-stats.reports.download',$report->id)}}">Download PDF</a>

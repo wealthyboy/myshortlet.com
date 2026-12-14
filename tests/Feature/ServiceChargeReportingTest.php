@@ -152,7 +152,7 @@ class ServiceChargeReportingTest extends TestCase
             'created_at' => '2026-12-13 10:26:16']);
         $_SERVER['REQUEST_URI'] = '/admin/utility-stats';
         $this->get(route('admin.utility-stats.index'))->assertOk()->assertSee('Expenses')->assertSee('Balance')
-            ->assertSee('450.00')->assertSee('-50.00')->assertSee('ur-money text-danger', false)
+            ->assertSee('450.00')->assertSee('-50.00')->assertSee('ur-money utility-loss', false)
             ->assertSee('1st - 31st March 2026')->assertSee('13th December 2026, 10:26:16 AM');
         Storage::disk('local')->put('fixture.pdf', '%PDF-existing-contents');
         $existing = DB::table('power_saved_reports')->first();
@@ -174,6 +174,7 @@ class ServiceChargeReportingTest extends TestCase
         $this->assertStringContainsString('Sample diesel delivery', $html);
         $this->assertStringContainsString('6th March 2026', $html);
         $this->assertStringContainsString('<th>Diesel supply</th><td>₦560.00</td>', $html);
+        $this->assertStringContainsString('class="utility-loss">−₦160.00', $html);
         $this->assertStringContainsString('Total power expenditure (electricity bill + diesel + miscellaneous): ₦560.00', $html);
         $pdf = app('dompdf.wrapper')->loadView('admin.power-stats.pdf', $pdfData)->setPaper('a4', 'landscape')->output();
         $this->assertStringStartsWith('%PDF', $pdf);
@@ -722,6 +723,11 @@ class ServiceChargeReportingTest extends TestCase
 
         DB::table('power_transactions')->where('source_key', 'jan')->update(['amount' => 2000]);
         $this->get($url)->assertOk()->assertSee('1st January 2026 - 14th December 2026')
+            ->assertSee('class="utility-profit">₦95.33', false)
+            ->assertSee('class="utility-loss">-₦175.80', false)
+            ->assertSee('class="">₦0.00', false)
+            ->assertSee('class="utility-loss">-₦30.17', false)
+            ->assertSee('class="yearly-result utility-loss">Facility electricity result', false)
             ->assertSeeInOrder(['January 2026', 'February 2026', 'March 2026', 'December 2026', 'Year-to-date total', 'Loss ₦30.17']);
         $this->get(route('admin.utility-stats.index', ['scope' => 'yearly']))->assertOk()
             ->assertSee('2026 Year-to-Date Electricity Report')->assertSee('-30.17');

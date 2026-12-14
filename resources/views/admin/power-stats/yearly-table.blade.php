@@ -2,7 +2,7 @@
     $totals = $summary['totals'];
     $balance = $totals['balance'];
     $result = $balance > 0 ? 'Profit' : ($balance < 0 ? 'Loss' : 'Break-even');
-    $class = $balance > 0 ? 'yearly-positive' : ($balance < 0 ? 'yearly-negative' : '');
+    $class = \App\Support\UtilityStats::balanceClass($balance);
     $money = static fn ($amount) => ($amount < 0 ? '-' : '').'₦'.number_format(abs($amount), 2);
 @endphp
 <table class="table">
@@ -22,7 +22,7 @@
                 <td>{{ number_format($month['transactions']) }}</td>
                 <td>{{ $money($month['revenue']) }}</td>
                 <td>{{ $money($month['expenses']) }}</td>
-                <td>{{ $money($month['balance']) }}</td>
+                <td class="{{ \App\Support\UtilityStats::balanceClass($month['balance']) }}">{{ $money($month['balance']) }}</td>
             </tr>
         @endforeach
     </tbody>
@@ -32,7 +32,7 @@
             <td>{{ number_format($totals['transactions']) }}</td>
             <td>{{ $money($totals['revenue']) }}</td>
             <td>{{ $money($totals['expenses']) }}</td>
-            <td>{{ $money($balance) }}</td>
+            <td class="{{ $class }}">{{ $money($balance) }}</td>
         </tr>
     </tfoot>
 </table>
