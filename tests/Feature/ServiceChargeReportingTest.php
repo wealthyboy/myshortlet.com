@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\User;
 use App\Services\PowerStats\PowerImporter;
 use App\Services\PowerStats\ServiceChargeImporter;
+use Carbon\CarbonImmutable;
 use GuzzleHttp\Client;
 use GuzzleHttp\Handler\MockHandler;
 use GuzzleHttp\HandlerStack;
@@ -672,6 +673,73 @@ class ServiceChargeReportingTest extends TestCase
         $this->assertSame(8250.0,(float)$report->outstanding_balance);
         $this->assertSame(1250.0,(float)$report->total_billed);
         if ($directory=getenv('AVM_TEST_PDF_DIR')) file_put_contents($directory.'/service-charge-balance.pdf',Storage::disk('local')->get($report->file_path));
+    }
+
+    public function test_yearly_electricity_report_saves_monthly_facility_results_through_today(): void
+    {
+        $this->prepareElectricityReport();
+        (require database_path('migrations/2026_12_14_000001_add_yearly_summary_to_power_saved_reports.php'))->up();
+        DB::table('power_transactions')->insert([
+            ['source_key' => 'old', 'token_date' => '2025-12-31 23:59:59', 'amount' => 999, 'account' => 'AFLOOR1'],
+            ['source_key' => 'jan', 'token_date' => '2026-01-01 00:00:00', 'amount' => 100, 'account' => 'AFLOOR1'],
+            ['source_key' => 'today', 'token_date' => '2026-12-14 00:00:00', 'amount' => 55.75, 'account' => 'BOUTIQUE'],
+            ['source_key' => 'future', 'token_date' => '2026-12-15 00:00:00', 'amount' => 999, 'account' => 'RESTAURANT'],
+        ]);
+        DB::table('power_utility_bills')->insert(['bill_date' => '2026-01-01', 'amount' => 30.22]);
+        DB::table('power_diesel_purchases')->insert(['purchase_date' => '2026-02-15', 'total_cost' => 175.80]);
+        DB::table('power_miscellaneous_expenses')->insert(['expense_date' => '2026-12-14', 'description' => 'Maintenance', 'amount' => 10.50]);
+        DB::table('power_estimated_utility_bills')->insert([
+            ['bill_date' => '2026-01-12', 'amount' => 25.55],
+            ['bill_date' => '2026-12-14', 'amount' => 5.05],
+            ['bill_date' => '2026-12-15', 'amount' => 999],
+        ]);
+
+        $this->get(route('admin.utility-stats.index', ['month' => '2025-10']))
+            ->assertOk()->assertSee('Generate Yearly Report');
+        CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-13 23:30:00', 'UTC'));
+        try {
+            $created = $this->post(route('admin.utility-stats.yearly.store'), ['month' => '2025-10']);
+        } finally {
+            CarbonImmutable::setTestNow();
+        }
+
+        $report = DB::table('power_saved_reports')->first();
+        $url = route('admin.utility-stats.yearly.show', $report->id);
+        $created->assertRedirect($url);
+        $this->assertSame('yearly', $report->scope);
+        $summary = json_decode($report->yearly_summary, true, 512, JSON_THROW_ON_ERROR);
+        $this->assertSame('2026-01-01', $summary['start']);
+        $this->assertSame('2026-12-14', $summary['end']);
+        $this->assertCount(12, $summary['months']);
+        $this->assertSame(95.33, $summary['months'][0]['balance']);
+        $this->assertSame(-175.8, $summary['months'][1]['balance']);
+        $this->assertEquals(0, $summary['months'][2]['balance']);
+        $this->assertSame(50.3, $summary['months'][11]['balance']);
+        $this->assertSame(2, $summary['totals']['transactions']);
+        $this->assertSame(186.35, $summary['totals']['revenue']);
+        $this->assertSame(216.52, $summary['totals']['expenses']);
+        $this->assertSame(-30.17, $summary['totals']['balance']);
+
+        DB::table('power_transactions')->where('source_key', 'jan')->update(['amount' => 2000]);
+        $this->get($url)->assertOk()->assertSee('1st January 2026 - 14th December 2026')
+            ->assertSeeInOrder(['January 2026', 'February 2026', 'March 2026', 'December 2026', 'Year-to-date total', 'Loss ₦30.17']);
+        $this->get(route('admin.utility-stats.index', ['scope' => 'yearly']))->assertOk()
+            ->assertSee('2026 Year-to-Date Electricity Report')->assertSee('-30.17');
+        $this->get(route('admin.utility-stats.reports.download', $report->id))
+            ->assertDownload('utility-stats-yearly-2026-01-01-to-2026-12-14-'.$report->id.'.pdf');
+        $pdf = Storage::disk('local')->get($report->file_path);
+        $this->assertStringStartsWith('%PDF', $pdf);
+        if ($directory = getenv('AVM_TEST_PDF_DIR')) {
+            file_put_contents($directory.'/yearly-electricity.pdf', $pdf);
+        }
+        $this->delete(route('admin.utility-stats.reports.delete', $report->id))->assertRedirect();
+        Storage::disk('local')->assertMissing($report->file_path);
+        $this->assertDatabaseCount('power_saved_reports', 0);
+        $this->assertDatabaseCount('power_transactions', 4);
+        $this->assertDatabaseCount('power_diesel_purchases', 1);
+        $this->assertDatabaseCount('power_miscellaneous_expenses', 1);
+        $this->assertDatabaseCount('power_utility_bills', 1);
+        $this->assertDatabaseCount('power_estimated_utility_bills', 3);
     }
 
     private function prepareElectricityReport(): void

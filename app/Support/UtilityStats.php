@@ -2,6 +2,7 @@
 namespace App\Support;
 
 use Carbon\Carbon;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
@@ -70,6 +71,57 @@ class UtilityStats
         return (clone $transactions)
             ->selectRaw('COUNT(*) AS transactions, COALESCE(SUM(amount), 0) AS amount, COALESCE(SUM(cost), 0) AS cost, COALESCE(SUM(kwh), 0) AS kwh')
             ->first();
+    }
+
+    public static function yearlySummary(CarbonImmutable $through): array
+    {
+        $firstMonth = $through->startOfYear();
+        $start = $firstMonth->toDateString();
+        $end = $through->toDateString();
+        $vending = self::transactions($start, $end)
+            ->selectRaw('SUBSTR(token_date, 1, 7) AS month, COUNT(*) AS transactions, SUM(amount) AS vended, SUM(cost) AS cost')
+            ->groupBy('month')->get()->keyBy('month');
+        $estimates = self::monthlyAmounts('power_estimated_utility_bills', 'bill_date', 'amount', $start, $end);
+        $bills = self::monthlyAmounts('power_utility_bills', 'bill_date', 'amount', $start, $end);
+        $diesel = self::monthlyAmounts('power_diesel_purchases', 'purchase_date', 'total_cost', $start, $end);
+        $misc = self::monthlyAmounts('power_miscellaneous_expenses', 'expense_date', 'amount', $start, $end);
+
+        $months = [];
+        for ($month = $firstMonth; $month <= $through; $month = $month->addMonth()) {
+            $key = $month->format('Y-m');
+            $vended = round($vending[$key]->vended ?? 0, 2);
+            $revenue = round($vended + ($estimates[$key] ?? 0), 2);
+            $bill = round($bills[$key] ?? 0, 2);
+            $dieselCost = round($diesel[$key] ?? 0, 2);
+            $miscCost = round($misc[$key] ?? 0, 2);
+            $expenses = round($bill + $dieselCost + $miscCost, 2);
+            $months[] = [
+                'month' => $key,
+                'transactions' => (int) ($vending[$key]->transactions ?? 0),
+                'vended' => $vended,
+                'cost' => round($vending[$key]->cost ?? 0, 2),
+                'bill' => $bill,
+                'diesel' => $dieselCost,
+                'misc' => $miscCost,
+                'revenue' => $revenue,
+                'expenses' => $expenses,
+                'balance' => round($revenue - $expenses, 2),
+            ];
+        }
+
+        $totals = ['transactions' => array_sum(array_column($months, 'transactions'))];
+        foreach (['vended', 'cost', 'bill', 'diesel', 'misc', 'revenue', 'expenses', 'balance'] as $field) {
+            $totals[$field] = round(array_sum(array_column($months, $field)), 2);
+        }
+
+        return compact('start', 'end', 'months', 'totals');
+    }
+
+    private static function monthlyAmounts(string $table, string $date, string $amount, string $start, string $end): Collection
+    {
+        return DB::table($table)->whereBetween($date, [$start, $end])
+            ->selectRaw("SUBSTR({$date}, 1, 7) AS month, SUM({$amount}) AS total")
+            ->groupBy('month')->pluck('total', 'month');
     }
 
     public static function vendingByMeter(Builder $transactions): Collection

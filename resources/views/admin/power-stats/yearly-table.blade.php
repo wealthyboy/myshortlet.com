@@ -1,0 +1,40 @@
+@php
+    $totals = $summary['totals'];
+    $balance = $totals['balance'];
+    $result = $balance > 0 ? 'Profit' : ($balance < 0 ? 'Loss' : 'Break-even');
+    $class = $balance > 0 ? 'yearly-positive' : ($balance < 0 ? 'yearly-negative' : '');
+    $money = static fn ($amount) => ($amount < 0 ? '-' : '').'₦'.number_format(abs($amount), 2);
+@endphp
+<table class="table">
+    <thead>
+        <tr>
+            <th scope="col">Month</th>
+            <th scope="col">Number of transactions</th>
+            <th scope="col">Revenue</th>
+            <th scope="col">Expenses</th>
+            <th scope="col">Balance</th>
+        </tr>
+    </thead>
+    <tbody>
+        @foreach($summary['months'] as $month)
+            <tr>
+                <th scope="row">{{ \Carbon\Carbon::createFromFormat('!Y-m', $month['month'])->format('F Y') }}</th>
+                <td>{{ number_format($month['transactions']) }}</td>
+                <td>{{ $money($month['revenue']) }}</td>
+                <td>{{ $money($month['expenses']) }}</td>
+                <td>{{ $money($month['balance']) }}</td>
+            </tr>
+        @endforeach
+    </tbody>
+    <tfoot>
+        <tr>
+            <th scope="row">Year-to-date total</th>
+            <td>{{ number_format($totals['transactions']) }}</td>
+            <td>{{ $money($totals['revenue']) }}</td>
+            <td>{{ $money($totals['expenses']) }}</td>
+            <td>{{ $money($balance) }}</td>
+        </tr>
+    </tfoot>
+</table>
+<h4 class="yearly-result {{ $class }}">Facility electricity result · {{ $result }} {{ $money(abs($balance)) }}</h4>
+<p class="yearly-note">Revenue includes electricity vended and estimated electricity billing. Expenses include electricity bills, diesel, and facility maintenance and miscellaneous costs.</p>

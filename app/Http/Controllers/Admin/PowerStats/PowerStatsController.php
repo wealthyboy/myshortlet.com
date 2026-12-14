@@ -9,6 +9,7 @@ use App\Support\ServiceChargeBalance;
 use App\Support\UtilityExpenseReceipts;
 use App\Support\UtilityStats;
 use Carbon\Carbon;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -39,7 +40,7 @@ class PowerStatsController extends Controller
     public function reports(Request $request)
     {
         $filters = $request->validate([
-            'scope' => 'nullable|in:owner,all_apartments,apartment',
+            'scope' => 'nullable|in:owner,all_apartments,apartment,yearly',
             'unit' => 'nullable|string|max:100',
             'start_date' => 'nullable|date',
             'end_date' => 'nullable|date|after_or_equal:start_date',
@@ -80,23 +81,64 @@ class PowerStatsController extends Controller
         $data = $this->reportData($request);
         ['start' => $start, 'end' => $end, 'scope' => $scope, 'unit' => $unit, 'rows' => $rows,
             'dieselRows' => $dieselRows, 'miscRows' => $miscRows, 'billRows' => $billRows] = $data;
-        $pdf = $this->renderReport($data)->output();
+        $title = $scope === 'owner' ? "Owner's Report" : ($scope === 'all_apartments' ? 'All Apartments' : UtilityStats::display($unit));
+        $this->storeReport($this->renderReport($data)->output(), [
+            'title' => $title,
+            'scope' => $scope,
+            'unit' => $scope === 'apartment' ? $unit : null,
+            'start_date' => $start,
+            'end_date' => $end,
+            'transaction_count' => $rows->count(),
+            'electricity_vended' => $rows->sum('amount'),
+            'electricity_cost' => $rows->sum('cost'),
+            'diesel_total' => $dieselRows->sum('total_cost'),
+            'misc_total' => $miscRows->sum('amount'),
+            'bill_total' => $billRows->sum('amount'),
+        ]);
+
+        return redirect()->route('admin.utility-stats.index')->with('success', 'Report generated and saved. Download it from the report list.');
+    }
+
+    public function saveYearlyReport()
+    {
+        $through = CarbonImmutable::today('Africa/Lagos');
+        $summary = DB::transaction(fn () => UtilityStats::yearlySummary($through));
+        $title = $through->year.' Year-to-Date Electricity Report';
+        $pdf = app('dompdf.wrapper')->loadView('admin.power-stats.yearly-pdf', compact('title', 'summary'))
+            ->setPaper('a4')->output();
+        $totals = $summary['totals'];
+        $id = $this->storeReport($pdf, [
+            'title' => $title,
+            'scope' => 'yearly',
+            'start_date' => $summary['start'],
+            'end_date' => $summary['end'],
+            'transaction_count' => $totals['transactions'],
+            'electricity_vended' => $totals['vended'],
+            'electricity_cost' => $totals['cost'],
+            'diesel_total' => $totals['diesel'],
+            'misc_total' => $totals['misc'],
+            'bill_total' => $totals['bill'],
+            'yearly_summary' => json_encode($summary, JSON_THROW_ON_ERROR),
+        ]);
+
+        return redirect()->route('admin.utility-stats.yearly.show', $id);
+    }
+
+    public function showYearlyReport($id)
+    {
+        $report = DB::table('power_saved_reports')->where('scope', 'yearly')->find($id);
+        abort_unless($report, 404);
+        $summary = json_decode($report->yearly_summary, true, 512, JSON_THROW_ON_ERROR);
+
+        return view('admin.power-stats.yearly', compact('report', 'summary'));
+    }
+
+    private function storeReport(string $pdf, array $attributes): int
+    {
         $path = 'utility-stats/generated/'.Str::uuid().'.pdf';
         abort_unless(Storage::disk('local')->put($path, $pdf), 500, 'Unable to save the utility report.');
-        $title = $scope === 'owner' ? "Owner's Report" : ($scope === 'all_apartments' ? 'All Apartments' : UtilityStats::display($unit));
         try {
-            DB::table('power_saved_reports')->insert([
-                'title' => $title,
-                'scope' => $scope,
-                'unit' => $scope === 'apartment' ? $unit : null,
-                'start_date' => $start,
-                'end_date' => $end,
-                'transaction_count' => $rows->count(),
-                'electricity_vended' => $rows->sum('amount'),
-                'electricity_cost' => $rows->sum('cost'),
-                'diesel_total' => $dieselRows->sum('total_cost'),
-                'misc_total' => $miscRows->sum('amount'),
-                'bill_total' => $billRows->sum('amount'),
+            return DB::table('power_saved_reports')->insertGetId($attributes + [
                 'file_path' => $path,
                 'created_at' => now(),
                 'updated_at' => now(),
@@ -105,7 +147,6 @@ class PowerStatsController extends Controller
             Storage::disk('local')->delete($path);
             throw $e;
         }
-        return redirect()->route('admin.utility-stats.index')->with('success', 'Report generated and saved. Download it from the report list.');
     }
 
     public function downloadReport($id)

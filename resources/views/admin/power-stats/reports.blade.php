@@ -17,6 +17,10 @@
   <h3 style="font-weight:700;margin:0 0 12px">Electricity Stats</h3>
   <div class="ur-actions">
    <a href="{{route('admin.utility-stats.create')}}" class="btn btn-primary">+ Create Report</a>
+   <form method="POST" action="{{ route('admin.utility-stats.yearly.store') }}">
+    @csrf
+    <button type="submit" class="btn btn-primary">Generate Yearly Report</button>
+   </form>
    <form method="POST" action="{{ route('admin.utility-stats.refresh') }}">
     @csrf
     <button type="submit" class="btn btn-default">Refresh Transactions</button>
@@ -61,7 +65,7 @@
   <form action="{{ route('admin.utility-stats.index') }}" method="GET" class="ur-filters">
    <input type="hidden" name="month" value="{{ $month }}">
    <div><label>Search</label><input class="form-control" name="q" value="{{request('q')}}" placeholder="Report or apartment"></div>
-   <div><label>Report type</label><select class="form-control" name="scope"><option value="">All report types</option><option value="owner" {{request('scope')==='owner'?'selected':''}}>Owner's Report</option><option value="all_apartments" {{request('scope')==='all_apartments'?'selected':''}}>All Apartments</option><option value="apartment" {{request('scope')==='apartment'?'selected':''}}>Individual Apartment</option></select></div>
+   <div><label>Report type</label><select class="form-control" name="scope"><option value="">All report types</option><option value="owner" {{request('scope')==='owner'?'selected':''}}>Owner's Report</option><option value="all_apartments" {{request('scope')==='all_apartments'?'selected':''}}>All Apartments</option><option value="apartment" {{request('scope')==='apartment'?'selected':''}}>Individual Apartment</option><option value="yearly" {{request('scope')==='yearly'?'selected':''}}>Year-to-Date Report</option></select></div>
    <div><label>Period from</label><input class="form-control" type="date" name="start_date" value="{{request('start_date')}}"></div>
    <div><label>Period to</label><input class="form-control" type="date" name="end_date" value="{{request('end_date')}}"></div>
    <button type="submit" class="btn btn-primary">Apply Filters</button><a class="btn btn-default" href="{{ route('admin.utility-stats.index', ['month' => $month]) }}">Reset</a>
@@ -73,13 +77,26 @@
    <thead><tr><th>Report</th><th>Reporting period</th><th>Transactions</th><th>Electricity vended</th><th>Expenses (₦)</th><th>Balance (₦)</th><th>Generated</th><th>Actions</th></tr></thead>
    <tbody>
     @forelse($reports as $report)
-     <tr><td><strong>{{$report->title}}</strong><div class="ur-muted">{{str_replace('_',' ',ucwords($report->scope,'_'))}}</div></td>
+     <tr><td>
+       @if($report->scope === 'yearly')
+         <strong><a href="{{ route('admin.utility-stats.yearly.show', $report->id) }}">{{ $report->title }}</a></strong>
+         <div class="ur-muted">Facility summary</div>
+       @else
+         <strong>{{ $report->title }}</strong><div class="ur-muted">{{ str_replace('_', ' ', ucwords($report->scope, '_')) }}</div>
+       @endif
+     </td>
      <td class="ur-period">{{ \App\Support\AdminDate::range($report->start_date, $report->end_date) }}</td><td>{{number_format($report->transaction_count)}}</td>
-     <td class="ur-money">₦{{number_format($report->electricity_vended,2)}}</td>
      @php
+        $yearlyTotals = $report->scope === 'yearly' ? json_decode($report->yearly_summary, true)['totals'] : null;
         $expenses = round(($report->diesel_total ?? 0) + ($report->misc_total ?? 0) + ($report->bill_total ?? 0), 2);
-        $balance = round($report->electricity_vended - $expenses, 2);
+        $balance = $yearlyTotals['balance'] ?? round($report->electricity_vended - $expenses, 2);
      @endphp
+     <td class="ur-money">
+       ₦{{ number_format($report->electricity_vended, 2) }}
+       @if($yearlyTotals)
+         <div class="ur-muted">Total revenue ₦{{ number_format($yearlyTotals['revenue'], 2) }}</div>
+       @endif
+     </td>
      <td class="ur-money">₦{{number_format($expenses, 2)}}</td>
      <td class="ur-money {{$balance > 0 ? 'text-success' : ($balance < 0 ? 'text-danger' : '')}}">₦{{number_format($balance, 2)}}</td>
      <td>{{ \App\Support\AdminDate::timestamp($report->created_at) }}</td>
