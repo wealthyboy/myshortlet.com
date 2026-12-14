@@ -2,7 +2,7 @@
 @include('admin.power-stats.balance-colors')
 <style>
 body{font-family:DejaVu Sans,sans-serif;font-size:11px;color:#1c2934} .summary-card{width:24%;display:inline-block;vertical-align:top;border:1px solid #d5dce3;padding:9px 5px;box-sizing:border-box;min-height:63px;margin-right:0.5%} .summary-label{font-size:11px;color:#59636e;margin-bottom:7px} .summary-value{font-size:16px;font-weight:bold;color:#18242d} .owner-summary th{background:#eef2f7;color:#172533;text-align:left} .owner-summary td:last-child{text-align:right} .owner-summary .subtotal td{background:#dce8f4;font-weight:bold} .report-section{page-break-inside:avoid}h1{color:#24527a;font-size:22px}h2{font-size:17px}table{width:100%;border-collapse:collapse;margin:8px 0 16px}td,th{border:1px solid #ccd6df;padding:7px;font-size:10.5px}th{background:#4478ae;color:white}tr:nth-child(even){background:#edf3f9}.subtotal{font-weight:bold;background:#d9e7f5}
-.summary-card{width:22%}thead{display:table-header-group}h2{page-break-after:avoid}.receipt-appendix{page-break-before:always}.receipt-group{margin-top:18px}.receipt-card{page-break-inside:avoid;margin:6px 0 10px;border:1px solid #ccd6df;padding:6px}.receipt-card img{max-width:88%;max-height:300px;width:auto;height:auto;display:block;margin:5px auto}.receipt-group{page-break-after:avoid}.receipt-meta{font-size:10px;color:#4a5969}.receipt-title{font-size:12px;font-weight:bold}
+.summary-card{width:22%}thead{display:table-header-group}h2{page-break-after:avoid}.receipt-appendix{page-break-before:always}.receipt-group{margin-top:18px}.receipt-card{page-break-inside:avoid;margin:6px 0 10px;border:1px solid #ccd6df;padding:6px}.receipt-card img{display:block;margin:5px auto}.receipt-group{page-break-after:avoid}.receipt-meta{font-size:10px;color:#4a5969}.receipt-title{font-size:12px;font-weight:bold}
 </style></head><body>
 @php
     $endDate = \Carbon\Carbon::parse($end);
@@ -136,7 +136,20 @@ $otherTotal = $miscRows->filter(fn($m) => !in_array(($m->category ?? 'other'), [
 <h2>Electricity bills</h2><table><thead><tr><th>Date</th><th>Description</th><th>Amount (₦)</th></tr></thead><tbody>
 @forelse($billRows as $b)<tr><td>{{ \App\Support\AdminDate::date($b->bill_date) }}</td><td>{{$b->description}}</td><td>₦{{number_format($b->amount,2)}}</td></tr>@empty<tr><td colspan="2">No electricity bills</td><td>₦0.00</td></tr>@endforelse
 </tbody></table><h2>Diesel purchases</h2><table><thead><tr><th>Date</th><th>Litres</th><th>Cost (₦)</th><th>Supplier</th><th>Notes</th><th>Receipt</th></tr></thead><tbody>
-@forelse($dieselRows as $d)<tr><td>{{ \App\Support\AdminDate::date($d->purchase_date) }}</td><td>{{ $d->litres }}</td><td>₦{{ number_format($d->total_cost,2) }}</td><td>{{ $d->supplier }}</td><td>{{ $d->notes }}</td><td>{{ $d->receipt_name }}</td></tr>@empty<tr><td colspan="2">No diesel purchases for this period</td><td>₦0.00</td><td colspan="3">—</td></tr>@endforelse
+@forelse($dieselRows as $d)
+<tr>
+    <td>{{ \App\Support\AdminDate::date($d->purchase_date) }}</td><td>{{ $d->litres }}</td><td>₦{{ number_format($d->total_cost,2) }}</td><td>{{ $d->supplier }}</td><td>{{ $d->notes }}</td>
+    <td>
+        @forelse(\App\Support\UtilityExpenseReceipts::forExpense($d) as $receipt)
+            <div>{{ $receipt['name'] }}</div>
+        @empty
+            {{ $d->receipt_name ?? '—' }}
+        @endforelse
+    </td>
+</tr>
+@empty
+<tr><td colspan="2">No diesel purchases for this period</td><td>₦0.00</td><td colspan="3">—</td></tr>
+@endforelse
 </tbody></table><p>Diesel total: ₦{{ number_format($dieselRows->sum('total_cost'),2) }}</p>
 @if($scope === 'owner')
 <h2>Miscellaneous expense breakdown</h2>
@@ -176,13 +189,23 @@ $otherTotal = $miscRows->filter(fn($m) => !in_array(($m->category ?? 'other'), [
                 $extension = strtolower(pathinfo($path, PATHINFO_EXTENSION));
                 $date = \App\Support\AdminDate::date($entry->{$group['date']});
                 $description = $entry->description ?? $entry->supplier ?? $entry->notes ?? '';
-                if (in_array($extension, ['jpg', 'jpeg', 'png'], true)) {
-                    $mime = in_array($extension, ['jpg', 'jpeg'], true) ? 'image/jpeg' : 'image/png';
-                    $bytes = $receiptDisk->get($path);
-                    $groupImages[] = ['name' => $label, 'date' => $date, 'description' => $description, 'amount' => $group['kind'] === 'diesel' ? $entry->total_cost : $entry->amount, 'src' => 'data:'.$mime.';base64,'.base64_encode($bytes)];
-                } else {
+                $bytes = $extension === 'pdf' ? null : $receiptDisk->get($path);
+                $dimensions = $bytes ? @getimagesizefromstring($bytes) : false;
+                if (!$dimensions || !in_array($dimensions['mime'], ['image/jpeg', 'image/png'], true)) {
                     $groupNonImages[] = ['name' => $label, 'date' => $date];
+                    continue;
                 }
+                [$width, $height] = $dimensions;
+                $scale = min(1, 780 / $width, 450 / $height);
+                $groupImages[] = [
+                    'name' => $label,
+                    'date' => $date,
+                    'description' => $description,
+                    'amount' => $group['kind'] === 'diesel' ? $entry->total_cost : $entry->amount,
+                    'src' => 'data:'.$dimensions['mime'].';base64,'.base64_encode($bytes),
+                    'width' => max(1, (int) round($width * $scale)),
+                    'height' => max(1, (int) round($height * $scale)),
+                ];
             }
         }
         $receiptImages[] = ['heading' => $group['heading'], 'items' => $groupImages];
@@ -201,7 +224,7 @@ $otherTotal = $miscRows->filter(fn($m) => !in_array(($m->category ?? 'other'), [
                 <div class="receipt-card">
                     <div class="receipt-title">{{ $item['name'] }}</div>
                     <div class="receipt-meta">{{ $item['date'] }} @if($item['description']) | {{ $item['description'] }} @endif | ₦{{ number_format((float)$item['amount'], 2) }}</div>
-                    <img src="{{ $item['src'] }}" alt="{{ $item['name'] }}">
+                    <img src="{{ $item['src'] }}" alt="{{ $item['name'] }}" width="{{ $item['width'] }}" height="{{ $item['height'] }}">
                 </div>
             @endforeach
         @endif
@@ -209,7 +232,6 @@ $otherTotal = $miscRows->filter(fn($m) => !in_array(($m->category ?? 'other'), [
     @foreach($receiptNonImages as $group)
         @if(count($group['items']))
             <h2>{{ $group['heading'] }} — Other attachments</h2>
-            <p>These attachments are not image files and are listed rather than embedded:</p>
             <table><thead><tr><th>Date</th><th>File</th></tr></thead><tbody>
             @foreach($group['items'] as $item)<tr><td>{{ $item['date'] }}</td><td>{{ $item['name'] }}</td></tr>@endforeach
             </tbody></table>

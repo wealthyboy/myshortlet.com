@@ -362,8 +362,14 @@ class ServiceChargeReportingTest extends TestCase
 
         $diesel = $this->post(route('admin.utility-stats.diesel'), $period + [
             'purchase_date' => '2026-03-06', 'total_cost' => 75,
-            'receipts' => [$receipt('diesel-first.png'), $receipt('diesel-second.png')],
+            'receipts' => [
+                UploadedFile::fake()->image('diesel-first.jpg', 1200, 1800),
+                UploadedFile::fake()->image('diesel-second.png', 1700, 1000),
+                UploadedFile::fake()->createWithContent('diesel-statement.pdf', "%PDF-1.4\n%%EOF\n"),
+            ],
         ], ['Accept' => 'application/json'])->assertCreated()->assertJsonPath('totals.expenditure', 125);
+        $this->assertStringContainsString('data-us-preview-image="diesel-first.jpg"', $diesel->json('row_html'));
+        $this->assertStringContainsString('data-us-preview-image="diesel-second.png"', $diesel->json('row_html'));
         $this->get($diesel->json('purchase.receipts.1.url'))->assertDownload('diesel-second.png');
         $this->get($diesel->json('purchase.receipts.1.preview_url'))->assertOk()->assertHeader('Content-Type', 'image/png');
 
@@ -393,6 +399,7 @@ class ServiceChargeReportingTest extends TestCase
         $this->get(route('admin.utility-stats.create', $range))->assertOk()
             ->assertSeeInOrder(['Electricity Bills', 'Diesel Purchases', 'Miscellaneous Expenses', 'Report filters'])
             ->assertSee('data-us-preview-image="bill-later.png"', false)
+            ->assertSee('data-us-preview-image="diesel-first.jpg"', false)
             ->assertSee('data-us-preview-image="diesel-second.png"', false)
             ->assertSee('data-us-preview-image="repair.png"', false)
             ->assertSee('statement.pdf')->assertDontSee('data-us-preview-image="statement.pdf"', false)
@@ -402,6 +409,24 @@ class ServiceChargeReportingTest extends TestCase
         $dieselRow = DB::table('power_diesel_purchases')->find($dieselParameters['id']);
         foreach ([$billRow, $dieselRow, $expense] as $row) {
             Storage::disk('local')->assertExists($row->receipt_path);
+        }
+
+        $reportData = [
+            'start' => $range['start_date'], 'end' => $range['end_date'], 'scope' => 'owner', 'unit' => null,
+            'rows' => collect(), 'dieselRows' => collect([$dieselRow]), 'miscRows' => collect(), 'billRows' => collect(),
+            'estimatedBillRows' => collect(),
+        ];
+        $reportHtml = view('admin.power-stats.pdf', $reportData)->render();
+        foreach (['diesel-first.jpg', 'diesel-second.png', 'diesel-statement.pdf'] as $filename) {
+            $this->assertStringContainsString('<div>'.$filename.'</div>', $reportHtml);
+        }
+        $this->assertStringContainsString('alt="diesel-first.jpg" width="300" height="450"', $reportHtml);
+        $this->assertStringContainsString('alt="diesel-second.png" width="765" height="450"', $reportHtml);
+        $this->assertStringNotContainsString('alt="diesel-statement.pdf"', $reportHtml);
+        $preview = $this->get(route('admin.utility-stats.reports.preview', $range + ['scope' => 'owner']))->assertOk();
+        $this->assertStringStartsWith('%PDF', $preview->getContent());
+        if ($directory = getenv('AVM_TEST_PDF_DIR')) {
+            file_put_contents($directory.'/diesel-receipts.pdf', $preview->getContent());
         }
 
         $this->deleteJson(route('admin.utility-stats.expenses.delete', $billParameters), $period)
