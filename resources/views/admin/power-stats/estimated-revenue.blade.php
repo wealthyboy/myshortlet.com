@@ -5,7 +5,7 @@
             @csrf
             <div class="us-flex">
                 <div class="us-field"><label for="us-estimated-date">Estimated bill date *</label><input id="us-estimated-date" type="date" name="bill_date" class="form-control" required></div>
-                <div class="us-field"><label for="us-estimated-amount">Estimated amount (₦) *</label><input id="us-estimated-amount" type="number" name="amount" min="0" step="0.01" class="form-control" required></div>
+                <div class="us-field"><label for="us-estimated-amount">Estimated amount (₦) *</label><input id="us-estimated-amount" type="number" inputmode="decimal" data-grouped-number name="amount" min="0" step="0.01" class="form-control" required></div>
                 <div class="us-field"><label for="us-estimated-description">Description</label><input id="us-estimated-description" name="description" maxlength="255" class="form-control" placeholder="Estimated electricity billing revenue"></div>
             </div>
             <div class="us-field" style="max-width:350px;margin-top:10px"><label for="us-estimated-unit">Apartment / Commercial Unit *</label>

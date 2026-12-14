@@ -14,7 +14,7 @@
         </div>
         <div class="us-field us-amount">
             <label for="us-misc-{{ $index }}-amount">Amount (₦) *</label>
-            <input id="us-misc-{{ $index }}-amount" class="form-control" type="number" name="items[{{ $index }}][amount]" min="0.01" step="0.01" required>
+            <input id="us-misc-{{ $index }}-amount" class="form-control" type="number" inputmode="decimal" data-grouped-number name="items[{{ $index }}][amount]" min="0.01" step="0.01" required>
         </div>
         @if($index !== 0)
             <button type="button" class="btn btn-default" data-us-remove-misc>Remove</button>

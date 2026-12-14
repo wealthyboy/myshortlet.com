@@ -17,7 +17,7 @@
                     <div class="us-misc-row" data-expense-item>
                         <label class="us-field">Date <input class="form-control" type="date" name="items[0][expense_date]" data-field="expense_date" min="{{ $start }}" max="{{ $end }}" required></label>
                         <label class="us-field">Description <input class="form-control" name="items[0][description]" data-field="description" maxlength="255" required></label>
-                        <label class="us-field us-amount">Amount (₦) <input class="form-control" type="number" name="items[0][amount]" data-field="amount" min="0.01" max="99999999999999.99" step="0.01" required></label>
+                        <label class="us-field us-amount">Amount (₦) <input class="form-control" type="number" inputmode="decimal" data-grouped-number name="items[0][amount]" data-field="amount" min="0.01" max="99999999999999.99" step="0.01" required></label>
                         <button type="button" class="btn btn-default" data-expense-remove hidden>Remove</button>
                     </div>
                 </div>
@@ -43,4 +43,5 @@
         </div>
     </div>
 </section>
+<script defer src="{{ asset('js/admin/avm-grouped-numbers.js') }}?v=1"></script>
 <script defer src="{{ asset('js/admin/avm-apartment-expenses.js') }}?v=2"></script>

@@ -5,7 +5,7 @@
             @csrf
             <div class="us-flex">
                 <div class="us-field"><label for="us-bill-date">Bill date *</label><input id="us-bill-date" type="date" name="bill_date" class="form-control" required></div>
-                <div class="us-field"><label for="us-bill-amount">Bill amount (₦) *</label><input id="us-bill-amount" type="number" name="amount" min="0" step="0.01" class="form-control" required></div>
+                <div class="us-field"><label for="us-bill-amount">Bill amount (₦) *</label><input id="us-bill-amount" type="number" inputmode="decimal" data-grouped-number name="amount" min="0" step="0.01" class="form-control" required></div>
                 <div class="us-field"><label for="us-bill-description">Description</label><input id="us-bill-description" name="description" maxlength="255" class="form-control" placeholder="EKEDC electricity bill"></div>
             </div>
             @include('admin.power-stats.receipt-input', ['inputId' => 'us-bill-receipts'])
@@ -26,8 +26,8 @@
             @csrf
             <div class="us-flex">
                 <div class="us-field"><label for="us-diesel-date">Purchase date *</label><input id="us-diesel-date" class="form-control" type="date" name="purchase_date" required></div>
-                <div class="us-field"><label for="us-diesel-litres">Litres</label><input id="us-diesel-litres" class="form-control" type="number" min="0" step="0.01" name="litres"></div>
-                <div class="us-field"><label for="us-diesel-cost">Total cost (₦) *</label><input id="us-diesel-cost" class="form-control" type="number" min="0" step="0.01" name="total_cost" required></div>
+                <div class="us-field"><label for="us-diesel-litres">Litres</label><input id="us-diesel-litres" class="form-control" type="number" inputmode="decimal" data-grouped-number min="0" step="0.01" name="litres"></div>
+                <div class="us-field"><label for="us-diesel-cost">Total cost (₦) *</label><input id="us-diesel-cost" class="form-control" type="number" inputmode="decimal" data-grouped-number min="0" step="0.01" name="total_cost" required></div>
                 <div class="us-field"><label for="us-diesel-supplier">Supplier</label><input id="us-diesel-supplier" class="form-control" name="supplier" maxlength="255"></div>
                 <div class="us-field"><label for="us-diesel-notes">Notes</label><input id="us-diesel-notes" class="form-control" name="notes" maxlength="2000"></div>
             </div>
