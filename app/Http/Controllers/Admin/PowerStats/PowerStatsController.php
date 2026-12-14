@@ -8,6 +8,7 @@ use App\Support\ApartmentMiscellaneousExpenses;
 use App\Support\ServiceChargeBalance;
 use App\Support\UtilityExpenseReceipts;
 use App\Support\UtilityReportEntries;
+use App\Support\UtilityReportPdf;
 use App\Support\UtilityStats;
 use Carbon\Carbon;
 use Carbon\CarbonImmutable;
@@ -20,6 +21,8 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
+use Symfony\Component\HttpFoundation\HeaderUtils;
+use Symfony\Component\HttpFoundation\ResponseHeaderBag;
 
 class PowerStatsController extends Controller
 {
@@ -102,7 +105,7 @@ class PowerStatsController extends Controller
         $this->rejectDuplicateMonthlyReport($start, $end, $scope, $unit);
         $data = $this->reportDataForPeriod($start, $end, $scope, $unit, true);
         $title = $scope === 'owner' ? "Owner's Report" : ($scope === 'all_apartments' ? 'All Apartments' : UtilityStats::display($unit));
-        $this->storeReport($this->renderReport($data)->output(), [
+        $this->storeReport(UtilityReportPdf::render($data), [
             'title' => $title,
             'scope' => $scope,
             'unit' => $scope === 'apartment' ? $unit : null,
@@ -146,7 +149,7 @@ class PowerStatsController extends Controller
                 $pending = array_filter($this->reportEntries($data), fn ($entry) => !isset($linkedEntries[$entry['kind'].':'.$entry['entry_id']]));
                 $this->linkReportEntries($current->id, $pending);
 
-                $pdf = $this->renderReport($data)->output();
+                $pdf = UtilityReportPdf::render($data);
                 abort_unless($disk->put($path, $pdf), 500, 'Unable to save the utility report.');
                 DB::table('power_saved_reports')->where('id', $current->id)->update($this->monthlyTotals($data) + [
                     'file_path' => $path,
@@ -636,9 +639,9 @@ class PowerStatsController extends Controller
 
         if ($request->query('preview') === '1') {
             $contentType = $disk->mimeType($file['path']);
-            abort_unless(in_array($contentType, ['image/jpeg', 'image/png'], true), 404);
+            abort_unless(in_array($contentType, ['image/jpeg', 'image/png', 'application/pdf'], true), 404);
 
-            return $disk->response($file['path'], null, [
+            return $disk->response($file['path'], $file['name'], [
                 'Content-Type' => $contentType,
                 'Cache-Control' => 'private, no-store',
                 'X-Content-Type-Options' => 'nosniff',
@@ -812,8 +815,9 @@ class PowerStatsController extends Controller
             ], 409)->header('Cache-Control', 'private, no-store');
         }
 
-        return $this->renderReport($this->reportDataForPeriod($start, $end, $scope, $unit, true))->stream('utility-report-preview.pdf')
-            ->header('Cache-Control', 'private, no-store');
+        $pdf = UtilityReportPdf::render($this->reportDataForPeriod($start, $end, $scope, $unit, true));
+
+        return $this->reportPdfResponse($pdf, 'utility-report-preview.pdf', ResponseHeaderBag::DISPOSITION_INLINE);
     }
 
     public function pdf(Request $request)
@@ -822,7 +826,9 @@ class PowerStatsController extends Controller
         [$scope, $unit] = $this->scope($request);
         $data = $this->reportDataForPeriod($start, $end, $scope, $unit);
 
-        return $this->renderReport($data)->download('utility-stats-'.$scope.'-'.$start.'-'.$end.'.pdf');
+        return $this->reportPdfResponse(
+            UtilityReportPdf::render($data), 'utility-stats-'.$scope.'-'.$start.'-'.$end.'.pdf', ResponseHeaderBag::DISPOSITION_ATTACHMENT
+        );
     }
 
     private function reportSelection(Request $request): array
@@ -889,8 +895,12 @@ class PowerStatsController extends Controller
         return compact('start', 'end', 'scope', 'unit', 'rows', 'dieselRows', 'miscRows', 'billRows', 'estimatedBillRows', 'serviceCharge', 'apartmentExpenses');
     }
 
-    private function renderReport(array $data)
+    private function reportPdfResponse(string $pdf, string $filename, string $disposition)
     {
-        return app('dompdf.wrapper')->loadView('admin.power-stats.pdf', $data)->setPaper('a4', 'landscape');
+        return response($pdf, 200, [
+            'Content-Type' => 'application/pdf',
+            'Content-Disposition' => HeaderUtils::makeDisposition($disposition, $filename),
+            'Cache-Control' => 'private, no-store',
+        ]);
     }
 }

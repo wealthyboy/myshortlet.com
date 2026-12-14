@@ -394,7 +394,12 @@ class ServiceChargeReportingTest extends TestCase
             ->assertDownload('bill-later.png');
         $this->get(route('admin.utility-stats.expenses.receipt', $miscParameters))->assertDownload('repair.png');
         $this->get(route('admin.utility-stats.expenses.receipt', $billParameters + ['attachment' => 2]))->assertDownload('statement.pdf');
-        $this->getJson(route('admin.utility-stats.expenses.receipt', $billParameters + ['attachment' => 2, 'preview' => 1]))->assertNotFound();
+        $statementPreview = route('admin.utility-stats.expenses.receipt', $billParameters + ['attachment' => 2, 'preview' => 1]);
+        $statement = $this->get($statementPreview)->assertOk()->assertHeader('Content-Type', 'application/pdf')
+            ->assertHeader('X-Content-Type-Options', 'nosniff');
+        $this->assertStringContainsString('inline', $statement->headers->get('Content-Disposition'));
+        $this->assertStringContainsString('private', $statement->headers->get('Cache-Control'));
+        $this->assertStringStartsWith('%PDF-', $statement->streamedContent());
 
         $this->get(route('admin.utility-stats.create', $range))->assertOk()
             ->assertSeeInOrder(['Electricity Bills', 'Diesel Purchases', 'Miscellaneous Expenses', 'Report filters'])
@@ -447,6 +452,7 @@ class ServiceChargeReportingTest extends TestCase
         }
 
         auth()->logout();
+        $this->getJson($statementPreview)->assertNotFound();
         foreach ([[], ['preview' => 1]] as $query) {
             $this->getJson(route('admin.utility-stats.expenses.receipt', ['kind' => 'miscellaneous', 'id' => $other->id] + $query))
                 ->assertNotFound();
@@ -1053,6 +1059,53 @@ class ServiceChargeReportingTest extends TestCase
             ->assertRedirect($edit);
         $this->get($edit)->assertSee('legacy-20mb.pdf')->assertSee('edit-page-one.pdf')->assertSee('edit-page-two.pdf');
         $this->assertCount(3, Storage::disk('local')->files('utility-stats/expense-receipts'));
+    }
+
+    public function test_utility_reports_append_every_page_from_uploaded_pdf_receipts(): void
+    {
+        $finder = new \Symfony\Component\Process\ExecutableFinder();
+        $text = $finder->find('pdftotext');
+        if (!$finder->find('pdfinfo') || !$finder->find('pdfunite') || !$text) {
+            $this->markTestSkipped('Poppler is needed to verify receipt pages in the PDF.');
+        }
+        $this->prepareElectricityReport();
+        $range = ['scope' => 'owner', 'start_date' => '2026-04-01', 'end_date' => '2026-04-30'];
+        $attachment = app('dompdf.wrapper')->loadHTML(
+            '<div>AVM DIESEL RECEIPT FIRST PAGE</div><div style="page-break-before:always">AVM DIESEL RECEIPT SECOND PAGE</div>'
+        )->output();
+        $this->post(route('admin.utility-stats.diesel'), [
+            'purchase_date' => '2026-04-06', 'total_cost' => 450,
+            'receipts' => [
+                UploadedFile::fake()->createWithContent('invoice.pdf', $attachment),
+                UploadedFile::fake()->createWithContent('unreadable.pdf', "%PDF-1.4\n%%EOF\n"),
+            ],
+        ])->assertRedirect();
+        $entry = DB::table('power_diesel_purchases')->first();
+        $url = route('admin.utility-stats.receipt', ['id' => $entry->id, 'preview' => 1]);
+        $this->get(route('admin.utility-stats.create', $range))->assertOk()->assertSee($url, false)
+            ->assertSee('aria-label="Download invoice.pdf"', false);
+        $preview = $this->get(route('admin.utility-stats.reports.preview', $range))
+            ->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        $this->post(route('admin.utility-stats.reports.store'), $range)->assertRedirect();
+        $report = DB::table('power_saved_reports')->first();
+        $update = route('admin.utility-stats.reports.update', $report->id);
+        $this->patch($update, ['version' => hash('sha256', $report->file_path)])->assertRedirect();
+        $updated = DB::table('power_saved_reports')->find($report->id);
+        $this->get(route('admin.utility-stats.reports.download', $report->id))->assertOk();
+        $file = tempnam(sys_get_temp_dir(), 'avm-pdf-test-');
+        try {
+            foreach ([$preview->getContent(), Storage::disk('local')->get($updated->file_path)] as $pdf) {
+                file_put_contents($file, $pdf);
+                $pages = explode("\f", (new \Symfony\Component\Process\Process([$text, $file, '-']))->mustRun()->getOutput());
+                $summary = implode("\n", array_slice($pages, 0, -3));
+                $this->assertStringContainsString('Appended to this report', $summary);
+                $this->assertStringContainsString('Open original PDF', $summary);
+                $this->assertStringContainsString('AVM DIESEL RECEIPT FIRST PAGE', $pages[count($pages) - 3]);
+                $this->assertStringContainsString('AVM DIESEL RECEIPT SECOND PAGE', $pages[count($pages) - 2]);
+            }
+        } finally {
+            unlink($file);
+        }
     }
 
     private function prepareElectricityReport(bool $trackReportEntries = true): void

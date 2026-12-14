@@ -181,19 +181,25 @@ $otherTotal = $miscRows->filter(fn($m) => !in_array(($m->category ?? 'other'), [
         $groupImages = [];
         $groupNonImages = [];
         foreach ($group['rows'] as $entry) {
-            foreach (\App\Support\UtilityExpenseReceipts::forExpense($entry) as $attachment) {
+            $receiptLinks = \App\Support\UtilityExpenseReceipts::links($group['kind'], $entry);
+            foreach (\App\Support\UtilityExpenseReceipts::forExpense($entry) as $index => $attachment) {
                 $path = $attachment['path'] ?? null;
                 if (!$path || !$receiptDisk->exists($path)) {
                     continue;
                 }
                 $label = $attachment['name'] ?? basename($path);
-                $extension = strtolower(pathinfo($path, PATHINFO_EXTENSION));
                 $date = \App\Support\AdminDate::date($entry->{$group['date']});
                 $description = $entry->description ?? $entry->supplier ?? $entry->notes ?? '';
-                $bytes = $extension === 'pdf' ? null : $receiptDisk->get($path);
+                $isPdf = $receiptLinks[$index]['preview_type'] === 'pdf';
+                $bytes = $isPdf ? null : $receiptDisk->get($path);
                 $dimensions = $bytes ? @getimagesizefromstring($bytes) : false;
                 if (!$dimensions || !in_array($dimensions['mime'], ['image/jpeg', 'image/png'], true)) {
-                    $groupNonImages[] = ['name' => $label, 'date' => $date];
+                    $groupNonImages[] = [
+                        'name' => $label,
+                        'date' => $date,
+                        'url' => $isPdf ? $receiptLinks[$index]['preview_url'] : null,
+                        'appended' => isset($appendedPdfReceipts[$path]),
+                    ];
                     continue;
                 }
                 [$width, $height] = $dimensions;
@@ -232,9 +238,21 @@ $otherTotal = $miscRows->filter(fn($m) => !in_array(($m->category ?? 'other'), [
     @endforeach
     @foreach($receiptNonImages as $group)
         @if(count($group['items']))
-            <h2>{{ $group['heading'] }} — Other attachments</h2>
-            <table><thead><tr><th>Date</th><th>File</th></tr></thead><tbody>
-            @foreach($group['items'] as $item)<tr><td>{{ $item['date'] }}</td><td>{{ $item['name'] }}</td></tr>@endforeach
+            <h2>{{ $group['heading'] }} - Document receipts</h2>
+            <table><thead><tr><th>Date</th><th>File</th><th>Pages</th></tr></thead><tbody>
+            @foreach($group['items'] as $item)
+                <tr>
+                    <td>{{ $item['date'] }}</td>
+                    <td>
+                        @if($item['url'])
+                            <a href="{{ $item['url'] }}">{{ $item['name'] }}</a>
+                        @else
+                            {{ $item['name'] }}
+                        @endif
+                    </td>
+                    <td>{{ $item['appended'] ? 'Appended to this report' : ($item['url'] ? 'Open original PDF' : 'See original attachment') }}</td>
+                </tr>
+            @endforeach
             </tbody></table>
         @endif
     @endforeach

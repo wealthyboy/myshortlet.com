@@ -36,15 +36,31 @@ final class UtilityExpenseReceipts
             if ($index) {
                 $parameters['attachment'] = $index;
             }
-            $isImage = preg_match('/\.(jpe?g|png)$/iD', $file['path']) || preg_match('/\.(jpe?g|png)$/iD', $file['name']);
+            $type = self::previewType($file);
             $links[] = [
                 'name' => $file['name'],
                 'url' => route($route, $parameters),
-                'preview_url' => $isImage ? route($route, $parameters + ['preview' => 1]) : null,
+                'preview_url' => $type ? route($route, $parameters + ['preview' => 1]) : null,
+                'preview_type' => $type,
             ];
         }
 
         return $links;
+    }
+
+    public static function previewType(array $file): ?string
+    {
+        foreach ([$file['path'], $file['name']] as $name) {
+            $extension = strtolower(pathinfo($name, PATHINFO_EXTENSION));
+            if ($extension === 'pdf') {
+                return 'pdf';
+            }
+            if (in_array($extension, ['jpg', 'jpeg', 'png'], true)) {
+                return 'image';
+            }
+        }
+
+        return null;
     }
 
     public static function store(array $uploads, array &$storedPaths, array $existing = [], string $field = 'receipts'): array

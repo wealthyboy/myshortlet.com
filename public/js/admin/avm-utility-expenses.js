@@ -98,7 +98,19 @@
                 thumbnail.append(image);
                 item.append(thumbnail);
             }
-            item.append(file.name);
+            if (!error && /\.pdf$/i.test(file.name)) {
+                const url = URL.createObjectURL(new Blob([file], {type: 'application/pdf'}));
+                urls.push(url);
+                const preview = document.createElement('a');
+                preview.href = url;
+                preview.target = '_blank';
+                preview.rel = 'noopener';
+                preview.textContent = file.name;
+                preview.setAttribute('aria-label', 'Preview PDF ' + file.name);
+                item.append(preview);
+            } else {
+                item.append(file.name);
+            }
             list.append(item);
         }
         if (urls.length) objectUrls.set(input, urls);
