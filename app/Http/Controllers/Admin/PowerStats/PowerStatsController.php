@@ -89,9 +89,10 @@ class PowerStatsController extends Controller
 
     public function saveReport(Request $request)
     {
-        $data = $this->reportData($request);
-        ['start' => $start, 'end' => $end, 'scope' => $scope, 'unit' => $unit, 'rows' => $rows,
-            'dieselRows' => $dieselRows, 'miscRows' => $miscRows, 'billRows' => $billRows] = $data;
+        [$start, $end, $scope, $unit] = $this->reportSelection($request);
+        $this->rejectDuplicateMonthlyReport($start, $end, $scope, $unit);
+        $data = $this->reportDataForPeriod($start, $end, $scope, $unit, true);
+        ['rows' => $rows, 'dieselRows' => $dieselRows, 'miscRows' => $miscRows, 'billRows' => $billRows] = $data;
         $title = $scope === 'owner' ? "Owner's Report" : ($scope === 'all_apartments' ? 'All Apartments' : UtilityStats::display($unit));
         $entries = [];
         foreach (['billRows' => 'electricity-bill', 'estimatedBillRows' => 'estimated-electricity-bill',
@@ -157,6 +158,13 @@ class PowerStatsController extends Controller
         abort_unless(Storage::disk('local')->put($path, $pdf), 500, 'Unable to save the utility report.');
         try {
             return DB::transaction(function () use ($attributes, $entries, $path) {
+                if ($attributes['scope'] !== 'yearly') {
+                    ['scope' => $scope, 'unit' => $unit, 'start_date' => $start, 'end_date' => $end] = $attributes;
+                    // Serialize saves for this report type and apartment before rechecking for duplicates.
+                    DB::table('power_monthly_report_locks')
+                        ->upsert(['scope' => $scope, 'unit' => $unit ?? ''], ['scope', 'unit'], ['unit']);
+                    $this->rejectDuplicateMonthlyReport($start, $end, $scope, $unit);
+                }
                 $id = DB::table('power_saved_reports')->insertGetId($attributes + [
                     'file_path' => $path,
                     'created_at' => now(),
@@ -643,7 +651,16 @@ class PowerStatsController extends Controller
 
     public function previewReport(Request $request)
     {
-        return $this->renderReport($this->reportData($request))->stream('utility-report-preview.pdf')
+        [$start, $end, $scope, $unit] = $this->reportSelection($request);
+        $existing = $this->monthlyReportForPeriod($start, $end, $scope, $unit);
+        if ($existing) {
+            return response()->json([
+                'message' => $this->duplicateMonthlyReportMessage($existing, $start),
+                'download_url' => route('admin.utility-stats.reports.download', $existing->id),
+            ], 409)->header('Cache-Control', 'private, no-store');
+        }
+
+        return $this->renderReport($this->reportDataForPeriod($start, $end, $scope, $unit, true))->stream('utility-report-preview.pdf')
             ->header('Cache-Control', 'private, no-store');
     }
 
@@ -656,7 +673,7 @@ class PowerStatsController extends Controller
         return $this->renderReport($data)->download('utility-stats-'.$scope.'-'.$start.'-'.$end.'.pdf');
     }
 
-    private function reportData(Request $request): array
+    private function reportSelection(Request $request): array
     {
         $request->validate([
             'scope' => 'required|in:owner,all_apartments,apartment',
@@ -668,7 +685,42 @@ class PowerStatsController extends Controller
         [, $start, $end] = UtilityStats::range($request);
         [$scope, $unit] = $this->scope($request);
 
-        return $this->reportDataForPeriod($start, $end, $scope, $unit, true);
+        return [$start, $end, $scope, $scope === 'apartment' ? UtilityStats::normalized($unit) : null];
+    }
+
+    private function monthlyReportForPeriod(string $start, string $end, string $scope, ?string $unit): ?object
+    {
+        $query = DB::table('power_saved_reports')->where('scope', $scope)
+            ->where('start_date', '<=', CarbonImmutable::parse($end)->endOfMonth()->toDateString())
+            ->where('end_date', '>=', CarbonImmutable::parse($start)->startOfMonth()->toDateString());
+        if ($scope === 'apartment') {
+            $units = $unit === 'C2FLOOR1' ? [$unit, 'C2FLOOOR1'] : [$unit];
+            $query->whereIn(DB::raw('UPPER(TRIM(unit))'), $units);
+        }
+
+        return $query->orderByDesc('id')->first(['id', 'start_date', 'end_date', 'unit']);
+    }
+
+    private function duplicateMonthlyReportMessage(object $existing, string $start): string
+    {
+        $month = CarbonImmutable::parse(max($existing->start_date, $start))->format('F Y');
+
+        return 'A report already exists for '.$month.' for this selection.';
+    }
+
+    private function rejectDuplicateMonthlyReport(string $start, string $end, string $scope, ?string $unit): void
+    {
+        $existing = $this->monthlyReportForPeriod($start, $end, $scope, $unit);
+        if ($existing) {
+            throw ValidationException::withMessages(['report' => $this->duplicateMonthlyReportMessage($existing, $start)])
+                ->redirectTo(route('admin.utility-stats.index', [
+                    'month' => substr(max($existing->start_date, $start), 0, 7),
+                    'scope' => $scope,
+                    'unit' => $scope === 'apartment' ? $existing->unit : null,
+                    'start_date' => $existing->start_date,
+                    'end_date' => $existing->end_date,
+                ]));
+        }
     }
 
     private function reportDataForPeriod(string $start, string $end, string $scope, ?string $unit, bool $pendingOnly = false): array

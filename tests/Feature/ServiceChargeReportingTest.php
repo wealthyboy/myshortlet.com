@@ -789,30 +789,35 @@ class ServiceChargeReportingTest extends TestCase
             'report_start_date' => $range['start_date'], 'report_end_date' => $range['end_date'], 'report_draft' => 1,
         ])->assertCreated()->assertJsonPath('totals.estimated', 250)->assertJsonPath('totals.expenditure', 0);
 
+        $preview = route('admin.utility-stats.reports.preview', $range);
+        $legacyDownload = route('admin.utility-stats.reports.download', $legacyId);
+        $this->get($preview)->assertStatus(409)->assertJsonPath('download_url', $legacyDownload);
+        $this->get($legacyDownload)->assertOk();
+        $this->delete(route('admin.utility-stats.reports.delete', $legacyId))->assertRedirect();
+
         $rendered = [];
         \Illuminate\Support\Facades\View::composer('admin.power-stats.pdf', function ($view) use (&$rendered) {
             $rendered[] = $view->getData();
         });
-        $this->get(route('admin.utility-stats.reports.preview', $range))->assertOk();
+        $this->get($preview)->assertOk();
         $this->get($draft)->assertSee('New estimate');
         $this->assertDatabaseCount('power_report_entries', 4);
         $this->post(route('admin.utility-stats.reports.store'), $range)->assertRedirect(route('admin.utility-stats.index'));
         $savedId = DB::table('power_saved_reports')->max('id');
         $this->assertDatabaseCount('power_report_entries', 6);
         $this->get($draft)->assertOk()->assertDontSee('New estimate')->assertDontSee('Unreported adjustment');
-        $this->get(route('admin.utility-stats.reports.preview', $range))->assertOk();
+        $this->get($preview)->assertStatus(409);
         foreach ([$rendered[0], $rendered[1]] as $draftData) {
             $this->assertEqualsCanonicalizing(['Unreported adjustment', 'New estimate'],
                 $draftData['estimatedBillRows']->pluck('description')->all());
             $this->assertCount(1, $draftData['rows']);
             $this->assertTrue($draftData['billRows']->isEmpty() && $draftData['dieselRows']->isEmpty() && $draftData['miscRows']->isEmpty());
         }
-        $this->assertTrue($rendered[2]['estimatedBillRows']->isEmpty());
-        $this->get(route('admin.utility-stats.reports.download', $legacyId))->assertOk();
+        $this->assertCount(2, $rendered);
         $this->get(route('admin.utility-stats.reports.download', $savedId))->assertOk();
         $this->delete(route('admin.utility-stats.reports.delete', $savedId))->assertRedirect();
         $this->assertDatabaseCount('power_report_entries', 6);
-        $this->assertSame(2, DB::table('power_report_entries')->whereNull('report_id')->count());
+        $this->assertSame(6, DB::table('power_report_entries')->whereNull('report_id')->count());
         $this->get($draft)->assertDontSee('New estimate');
         Storage::disk('local')->assertExists('diesel/original.pdf');
         $year = \App\Support\UtilityStats::yearlySummary(CarbonImmutable::parse('2026-12-31'));
@@ -841,6 +846,48 @@ class ServiceChargeReportingTest extends TestCase
         $this->assertDatabaseCount('apartment_miscellaneous_expenses', 2);
     }
 
+    public function test_monthly_reports_reject_duplicates_even_when_the_dates_or_month_picker_are_changed(): void
+    {
+        $this->prepareElectricityReport();
+        $store = route('admin.utility-stats.reports.store');
+        $range = ['scope' => 'owner', 'start_date' => '2026-12-01', 'end_date' => '2026-12-05'];
+        $this->post($store, $range)->assertRedirect(route('admin.utility-stats.index'));
+        $existing = DB::table('power_saved_reports')->first();
+        $duplicate = array_replace($range, ['month' => '2027-01', 'start_date' => '2026-12-20', 'end_date' => '2027-01-03']);
+
+        $this->get(route('admin.utility-stats.reports.preview', $duplicate))->assertStatus(409)
+            ->assertJsonPath('message', 'A report already exists for December 2026 for this selection.')
+            ->assertJsonPath('download_url', route('admin.utility-stats.reports.download', $existing->id));
+        $this->postJson($store, $duplicate)->assertUnprocessable()->assertJsonValidationErrors('report');
+        $this->assertDatabaseCount('power_saved_reports', 1);
+        $this->assertSame([$existing->file_path], Storage::disk('local')->allFiles('utility-stats/generated'));
+
+        $this->post($store, array_replace($range, ['start_date' => '2027-01-01', 'end_date' => '2027-01-31']))->assertRedirect();
+        $this->post($store, array_replace($range, ['scope' => 'all_apartments']))->assertRedirect();
+        $apartment = array_replace($range, ['scope' => 'apartment', 'unit' => 'C2FLOOOR1']);
+        $this->post($store, $apartment)->assertRedirect();
+        $this->postJson($store, array_replace($apartment, ['unit' => 'C2FLOOR1']))->assertUnprocessable()->assertJsonValidationErrors('report');
+        $this->post($store, array_replace($apartment, ['unit' => 'AFLOOR1']))->assertRedirect();
+        $this->assertDatabaseCount('power_saved_reports', 5);
+    }
+
+    public function test_monthly_report_rechecks_for_duplicates_before_committing_the_pdf(): void
+    {
+        $this->prepareElectricityReport();
+        $range = ['scope' => 'owner', 'start_date' => '2026-12-01', 'end_date' => '2026-12-31'];
+        \Illuminate\Support\Facades\View::composer('admin.power-stats.pdf', function () use ($range) {
+            DB::table('power_saved_reports')->insert($range + [
+                'title' => 'Another saved report', 'file_path' => 'first.pdf',
+            ]);
+        });
+
+        $this->postJson(route('admin.utility-stats.reports.store'), $range)
+            ->assertUnprocessable()->assertJsonValidationErrors('report');
+        $this->assertDatabaseCount('power_saved_reports', 1);
+        $this->assertDatabaseHas('power_saved_reports', ['file_path' => 'first.pdf']);
+        $this->assertSame([], Storage::disk('local')->allFiles('utility-stats/generated'));
+    }
+
     private function prepareElectricityReport(bool $trackReportEntries = true): void
     {
         require_once database_path('migrations/2026_12_02_000001_create_power_stats_tables.php');
@@ -851,6 +898,7 @@ class ServiceChargeReportingTest extends TestCase
         (require database_path('migrations/2026_12_13_130000_add_utility_expense_receipts.php'))->up();
         (require database_path('migrations/2026_12_13_140000_create_power_estimated_utility_bills.php'))->up();
         (require database_path('migrations/2026_12_13_163600_add_unit_to_power_estimated_utility_bills.php'))->up();
+        (require database_path('migrations/2026_12_15_000002_create_power_monthly_report_locks_table.php'))->up();
         if ($trackReportEntries) {
             (require database_path('migrations/2026_12_15_000001_track_saved_monthly_power_report_entries.php'))->up();
         }

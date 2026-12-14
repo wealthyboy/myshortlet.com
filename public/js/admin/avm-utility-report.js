@@ -64,6 +64,7 @@
         frame.removeAttribute('src');
         frame.hidden = true;
         openPdf.removeAttribute('href');
+        openPdf.textContent = 'Open PDF in a new tab';
         openPdf.hidden = true;
         save.hidden = true;
         saveButton.disabled = false;
@@ -93,6 +94,15 @@
                 credentials: 'same-origin',
                 signal: controller.signal,
             });
+            if (response.status === 409) {
+                const existing = await response.json();
+                if (controller.signal.aborted || !preview.open) return;
+                status.textContent = existing.message;
+                openPdf.href = existing.download_url;
+                openPdf.textContent = 'Download existing PDF';
+                openPdf.hidden = false;
+                return;
+            }
             const pdf = await response.blob();
             // Inspect the PDF signature rather than trusting Content-Type alone.
             // Some middleware or proxies return a valid PDF with a generic MIME type.
