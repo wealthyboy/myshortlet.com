@@ -72,6 +72,8 @@ Route::group(['middleware' => 'admin', 'prefix' => 'admin'], function () {
     Route::get('utility-stats/reports/yearly/{id}', 'Admin\PowerStats\PowerStatsController@showYearlyReport')
         ->whereNumber('id')->name('admin.utility-stats.yearly.show');
     Route::get('utility-stats/reports/{id}/download', 'Admin\\PowerStats\\PowerStatsController@downloadReport')->where('id','[0-9]+')->name('admin.utility-stats.reports.download');
+    Route::get('utility-stats/reports/{id}/edit', 'Admin\PowerStats\PowerStatsController@editReport')->whereNumber('id')->name('admin.utility-stats.reports.edit');
+    Route::patch('utility-stats/reports/{id}', 'Admin\PowerStats\PowerStatsController@updateReport')->whereNumber('id')->name('admin.utility-stats.reports.update');
     Route::delete('utility-stats/reports/{id}', 'Admin\\PowerStats\\PowerStatsController@deleteReport')->where('id','[0-9]+')->name('admin.utility-stats.reports.delete');
     Route::post('utility-stats/refresh', 'Admin\PowerStats\PowerStatsController@sync')->middleware('throttle:2,10')->name('admin.utility-stats.refresh');
     Route::post('utility-stats/electricity-bill', 'Admin\PowerStats\PowerStatsController@utilityBill')->name('admin.utility-stats.electricity-bill');

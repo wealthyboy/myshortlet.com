@@ -1,4 +1,4 @@
-<section class="card" id="apartment-expenses" data-apartment-expenses>
+<section class="card" id="apartment-expenses" data-apartment-expenses @if(!empty($editReport)) data-edit-report @endif>
     <div class="card-body">
         <h4>Miscellaneous expenses — {{ \App\Support\UtilityStats::display($unit) }}</h4>
         <p class="us-muted">Add expenses dated within {{ \App\Support\AdminDate::range($start, $end) }}. They appear separately from Service Charge in the apartment report.</p>
@@ -30,18 +30,23 @@
         </form>
         <div class="us-table" style="margin-top:16px">
             <table class="table table-striped">
-                <thead><tr><th>Date</th><th>Description</th><th>Amount (₦)</th></tr></thead>
+                <thead><tr><th>Date</th><th>Description</th><th>Amount (₦)</th>@if(!empty($editReport))<th>Actions</th>@endif</tr></thead>
                 <tbody data-expense-rows>
                     @forelse($apartmentExpenses as $expense)
-                        <tr><td>{{ \App\Support\AdminDate::date($expense->expense_date) }}</td><td>{{ $expense->description }}</td><td>₦{{ number_format($expense->amount, 2) }}</td></tr>
+                        <tr>
+                            <td>{{ \App\Support\AdminDate::date($expense->expense_date) }}</td><td>{{ $expense->description }}</td><td>₦{{ number_format($expense->amount, 2) }}</td>
+                            @if(!empty($editReport))
+                                <td>@include('admin.power-stats.edit-entry', ['kind' => 'apartment-expense'])</td>
+                            @endif
+                        </tr>
                     @empty
-                        <tr><td colspan="3">No miscellaneous expenses in this period.</td></tr>
+                        <tr><td colspan="{{ empty($editReport) ? 3 : 4 }}">No miscellaneous expenses in this period.</td></tr>
                     @endforelse
                 </tbody>
-                <tfoot><tr><th colspan="2">Period total</th><td data-expense-total>₦{{ number_format($apartmentExpenses->sum('amount'), 2) }}</td></tr></tfoot>
+                <tfoot><tr><th colspan="2">Period total</th><td data-expense-total>₦{{ number_format($apartmentExpenses->sum('amount'), 2) }}</td>@if(!empty($editReport))<td></td>@endif</tr></tfoot>
             </table>
         </div>
     </div>
 </section>
 <script defer src="{{ asset('js/admin/avm-grouped-numbers.js') }}?v=1"></script>
-<script defer src="{{ asset('js/admin/avm-apartment-expenses.js') }}?v=2"></script>
+<script defer src="{{ asset('js/admin/avm-apartment-expenses.js') }}?v=3"></script>

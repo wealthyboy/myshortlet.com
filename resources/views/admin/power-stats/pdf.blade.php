@@ -62,19 +62,20 @@ $otherTotal = $miscRows->filter(fn($m) => !in_array(($m->category ?? 'other'), [
 <div class="report-section">
 <h2>Estimated billing (Apartment(s) with faulty meter)</h2>
 <table>
-<thead><tr><th>Apartment / Unit</th><th>Estimated billing date</th><th>Amount (₦)</th></tr></thead>
+<thead><tr><th>Apartment / Unit</th><th>Estimated billing date</th><th>Description</th><th>Amount (₦)</th></tr></thead>
 <tbody>
 @forelse($estimatedBillRows as $estimate)
 <tr>
 <td>{{ \App\Support\UtilityStats::display($estimate->unit ?: 'Unassigned') }}</td>
 <td>{{ \App\Support\AdminDate::date($estimate->bill_date) }}</td>
+<td>{{ $estimate->description ?? '' }}</td>
 <td>₦{{ number_format($estimate->amount, 2) }}</td>
 </tr>
 @empty
-<tr><td colspan="3">No estimated electricity billing recorded for this period.</td></tr>
+<tr><td colspan="4">No estimated electricity billing recorded for this period.</td></tr>
 @endforelse
 @if($estimatedBillRows->isNotEmpty())
-<tr class="subtotal"><td colspan="2">Total estimated electricity billing</td><td>₦{{ number_format($estimatedBillRows->sum('amount'), 2) }}</td></tr>
+<tr class="subtotal"><td colspan="3">Total estimated electricity billing</td><td>₦{{ number_format($estimatedBillRows->sum('amount'), 2) }}</td></tr>
 @endif
 </tbody>
 </table>
@@ -166,12 +167,12 @@ $otherTotal = $miscRows->filter(fn($m) => !in_array(($m->category ?? 'other'), [
 @endif
 
 {{-- Receipt images are embedded from private local storage so PDF rendering does not depend on authenticated URLs. --}}
-@if($scope === 'owner')
 @php
     $receiptGroups = [
         ['heading' => 'Electricity Bills', 'kind' => 'electricity-bill', 'rows' => $billRows, 'date' => 'bill_date'],
         ['heading' => 'Diesel Purchases', 'kind' => 'diesel', 'rows' => $dieselRows, 'date' => 'purchase_date'],
         ['heading' => 'Miscellaneous Expenses', 'kind' => 'miscellaneous', 'rows' => $miscRows, 'date' => 'expense_date'],
+        ['heading' => 'Estimated Electricity Bills', 'kind' => 'estimated-electricity-bill', 'rows' => $estimatedBillRows, 'date' => 'bill_date'],
     ];
     $receiptImages = [];
     $receiptNonImages = [];
@@ -238,6 +239,5 @@ $otherTotal = $miscRows->filter(fn($m) => !in_array(($m->category ?? 'other'), [
         @endif
     @endforeach
 </div>
-@endif
 @endif
 </body></html>

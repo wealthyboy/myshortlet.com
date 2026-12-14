@@ -37,7 +37,7 @@
         @else
             <span class="us-muted">—</span>
         @endif
-        @if(count($receipts) < 10)
+        @if(!($readOnly ?? false) && count($receipts) < 10)
             <details class="us-attach-existing">
                 <summary>Add receipts</summary>
                 <form method="POST" enctype="multipart/form-data" action="{{ route('admin.utility-stats.expenses.attach', $parameters) }}" data-us-once>
@@ -49,10 +49,15 @@
         @endif
     </td>
     <td>
+        @if(!empty($editReport))
+            @include('admin.power-stats.edit-entry')
+        @endif
+        @unless($readOnly ?? false)
         <form method="POST" action="{{ route('admin.utility-stats.expenses.delete', $parameters) }}" data-us-delete>
             @csrf
             @method('DELETE')
             <button type="submit" class="btn btn-sm btn-danger">Delete</button>
         </form>
+        @endunless
     </td>
 </tr>

@@ -102,6 +102,9 @@
      <td class="ur-money {{ \App\Support\UtilityStats::balanceClass($balance) }}">₦{{number_format($balance, 2)}}</td>
      <td>{{ \App\Support\AdminDate::timestamp($report->created_at) }}</td>
      <td><div class="ur-actions">
+      @if($report->scope !== 'yearly')
+       <a class="btn btn-sm btn-default" href="{{ route('admin.utility-stats.reports.edit', $report->id) }}">Edit</a>
+      @endif
       <a class="btn btn-sm btn-info" href="{{route('admin.utility-stats.reports.download',$report->id)}}">Download PDF</a>
       <form method="POST" action="{{route('admin.utility-stats.reports.delete',$report->id)}}" data-confirm="Permanently delete this saved PDF? The source records and receipts will still be available in expense history." onsubmit="return confirm(this.dataset.confirm);">@csrf @method('DELETE')<button type="submit" class="btn btn-sm btn-danger">Delete</button></form>
      </div></td></tr>

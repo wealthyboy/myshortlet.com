@@ -869,6 +869,15 @@ class ServiceChargeReportingTest extends TestCase
             'items' => [array_replace($expense, ['description' => 'New apartment repair', 'amount' => 25])],
         ])->assertCreated()->assertJsonCount(1, 'rows')->assertJsonPath('rows.0.description', 'New apartment repair')->assertJsonPath('total', 25);
         $this->assertDatabaseCount('apartment_miscellaneous_expenses', 2);
+        $report = DB::table('power_saved_reports')->first();
+        $edit = route('admin.utility-stats.reports.edit', $report->id);
+        $update = route('admin.utility-stats.reports.update', $report->id);
+        $this->get($edit)->assertOk()->assertSee('Reported apartment repair')->assertSee('New apartment repair')
+            ->assertSee('Apartment meter estimate');
+        $this->patch($update, ['version' => hash('sha256', $report->file_path)])->assertRedirect($edit);
+        $this->assertDatabaseCount('power_saved_reports', 1);
+        $this->assertDatabaseCount('power_report_entries', 3);
+        $this->get(route('admin.utility-stats.create', $range))->assertDontSee('New apartment repair');
     }
 
     public function test_monthly_reports_reject_duplicates_even_when_the_dates_or_month_picker_are_changed(): void
@@ -911,6 +920,101 @@ class ServiceChargeReportingTest extends TestCase
         $this->assertDatabaseCount('power_saved_reports', 1);
         $this->assertDatabaseHas('power_saved_reports', ['file_path' => 'first.pdf']);
         $this->assertSame([], Storage::disk('local')->allFiles('utility-stats/generated'));
+    }
+
+    public function test_editing_an_owner_report_regenerates_the_same_pdf_record_with_all_its_entries(): void
+    {
+        $this->prepareElectricityReport();
+        $range = ['scope' => 'owner', 'start_date' => '2026-12-01', 'end_date' => '2026-12-31'];
+        DB::table('power_transactions')->insert(['source_key' => 'edit-meter', 'token_date' => '2026-12-13 10:00:00', 'amount' => 900, 'payment_ref' => 'METER-FOR-EDIT']);
+        DB::table('power_utility_bills')->insert(['bill_date' => '2026-12-01', 'amount' => 400, 'description' => 'Original EKEDC entry']);
+        DB::table('power_estimated_utility_bills')->insert([
+            'bill_date' => '2026-12-10', 'amount' => 320, 'description' => 'Original estimate', 'unit' => 'AFLOOR1',
+        ]);
+        $png = base64_decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jGZkAAAAASUVORK5CYII=');
+        $receipt = fn ($name) => UploadedFile::fake()->createWithContent($name, $png);
+        $this->post(route('admin.utility-stats.diesel'), [
+            'purchase_date' => '2026-12-06', 'total_cost' => 450, 'notes' => 'Original diesel note',
+            'receipts' => [$receipt('original-diesel.png')],
+        ])->assertRedirect();
+        $dieselId = DB::table('power_diesel_purchases')->value('id');
+        $otherId = DB::table('power_diesel_purchases')->insertGetId(['purchase_date' => '2026-11-15', 'total_cost' => 200, 'supplier' => 'November expense']);
+
+        $this->post(route('admin.utility-stats.reports.store'), $range)->assertRedirect();
+        $report = DB::table('power_saved_reports')->first();
+        $edit = route('admin.utility-stats.reports.edit', $report->id);
+        $update = route('admin.utility-stats.reports.update', $report->id);
+        $version = hash('sha256', $report->file_path);
+        $oldReceipt = DB::table('power_diesel_purchases')->find($dieselId)->receipt_path;
+        DB::table('power_miscellaneous_expenses')->insert([
+            'expense_date' => '2026-12-10', 'amount' => 60, 'category' => 'other', 'description' => 'Late maintenance expense',
+        ]);
+        $this->get(route('admin.utility-stats.index'))->assertSee($edit, false);
+        $this->get($edit)->assertOk()->assertSee('Original EKEDC entry')->assertSee('Original estimate')
+            ->assertSee('Original diesel note')->assertSee('original-diesel.png')->assertSee('Late maintenance expense')
+            ->assertSee('METER-FOR-EDIT')->assertDontSee('November expense');
+        $this->get(route('admin.utility-stats.create', $range))->assertDontSee('Original EKEDC entry');
+
+        $editEntry = ['version' => $version, 'kind' => 'diesel', 'entry_id' => $dieselId, 'purchase_date' => '2026-12-06', 'total_cost' => 500, 'notes' => 'Corrected diesel note'];
+        $this->patchJson($update, array_replace($editEntry, ['entry_id' => $otherId]))
+            ->assertUnprocessable()->assertJsonValidationErrors('report');
+        $this->patchJson($update, array_replace($editEntry, ['purchase_date' => '2027-01-01']))
+            ->assertUnprocessable()->assertJsonValidationErrors('purchase_date');
+
+        $rendered = null;
+        \Illuminate\Support\Facades\View::composer('admin.power-stats.pdf', function ($view) use (&$rendered) {
+            $rendered = $view->getData();
+        });
+        $this->from($edit)->post($update, $editEntry + [
+            '_method' => 'PATCH', 'receipts' => [$receipt('diesel-page-two.png'), $receipt('diesel-page-three.png')],
+        ])->assertRedirect($edit);
+        $updated = DB::table('power_saved_reports')->find($report->id);
+        $this->assertDatabaseCount('power_saved_reports', 1);
+        $this->assertDatabaseCount('power_report_entries', 4);
+        $this->assertEquals(500, $updated->diesel_total);
+        $this->assertEquals(60, $updated->misc_total);
+        $this->assertEquals(400, $updated->bill_total);
+        $this->assertEquals(900, $updated->electricity_vended);
+        $this->assertSame($report->created_at, $updated->created_at);
+        $this->assertNotSame($report->file_path, $updated->file_path);
+        Storage::disk('local')->assertMissing($report->file_path);
+        Storage::disk('local')->assertExists([$updated->file_path, $oldReceipt]);
+        $html = view('admin.power-stats.pdf', $rendered)->render();
+        foreach (['original-diesel.png', 'diesel-page-two.png', 'diesel-page-three.png', 'Corrected diesel note',
+            'Late maintenance expense', 'Original EKEDC entry', 'Original estimate', 'METER-FOR-EDIT'] as $text) {
+            $this->assertStringContainsString($text, $html);
+        }
+        $this->get(route('admin.utility-stats.reports.download', $report->id))->assertOk();
+        if ($directory = getenv('AVM_TEST_PDF_DIR')) {
+            file_put_contents($directory.'/edited-monthly-report.pdf', Storage::disk('local')->get($updated->file_path));
+        }
+        $this->patchJson($update, $editEntry)->assertUnprocessable()->assertJsonValidationErrors('report');
+        $this->postJson(route('admin.utility-stats.reports.store'), $range)->assertUnprocessable()->assertJsonValidationErrors('report');
+    }
+
+    public function test_a_failed_report_regeneration_rolls_back_the_correction_and_preserves_the_pdf(): void
+    {
+        $this->prepareElectricityReport();
+        $range = ['scope' => 'owner', 'start_date' => '2026-12-01', 'end_date' => '2026-12-31'];
+        $entry = DB::table('power_diesel_purchases')->insertGetId(['purchase_date' => '2026-12-06', 'total_cost' => 450]);
+        $this->post(route('admin.utility-stats.reports.store'), $range)->assertRedirect();
+        $report = DB::table('power_saved_reports')->first();
+        $original = Storage::disk('local')->get($report->file_path);
+        \Illuminate\Support\Facades\View::composer('admin.power-stats.pdf', function () {
+            throw new RuntimeException('PDF generation failed in fixture.');
+        });
+
+        $this->post(route('admin.utility-stats.reports.update', $report->id), [
+            '_method' => 'PATCH',
+            'version' => hash('sha256', $report->file_path), 'kind' => 'diesel',
+            'entry_id' => $entry, 'purchase_date' => '2026-12-06', 'total_cost' => 500,
+            'receipts' => [UploadedFile::fake()->image('rollback.png')],
+        ])->assertStatus(500);
+        $this->assertDatabaseHas('power_diesel_purchases', ['id' => $entry, 'total_cost' => 450]);
+        $this->assertDatabaseHas('power_saved_reports', ['id' => $report->id, 'file_path' => $report->file_path, 'diesel_total' => 450]);
+        $this->assertSame($original, Storage::disk('local')->get($report->file_path));
+        $this->assertSame([$report->file_path], Storage::disk('local')->allFiles('utility-stats/generated'));
+        $this->assertSame([], Storage::disk('local')->allFiles('utility-stats/expense-receipts'));
     }
 
     private function prepareElectricityReport(bool $trackReportEntries = true): void

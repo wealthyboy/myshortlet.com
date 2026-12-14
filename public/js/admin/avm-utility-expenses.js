@@ -23,7 +23,7 @@
         miscItems.lastElementChild.querySelector('input').focus();
     });
 
-    miscItems.addEventListener('click', event => {
+    miscItems?.addEventListener('click', event => {
         const remove = event.target.closest('[data-us-remove-misc]');
         if (!remove) return;
         const item = remove.closest('.us-misc-item');
@@ -194,7 +194,7 @@
         }
 
         const section = form.closest('[data-us-expense-section]');
-        const name = section.dataset.expenseName;
+        const name = section?.dataset.expenseName;
         const button = event.submitter || form.querySelector('button[type="submit"]');
 
         if (removing && !window.confirm('Delete this ' + name + ' and its receipts?')) {
@@ -202,10 +202,10 @@
             return;
         }
 
-        if (!removing && !ajaxSave) {
+        if (page.hasAttribute('data-edit-report') || (!removing && !ajaxSave)) {
             form.dataset.submitted = 'true';
             button.disabled = true;
-            button.textContent = 'Saving…';
+            button.textContent = form.hasAttribute('data-us-report-save') ? 'Regenerating PDF…' : (removing ? 'Deleting…' : 'Saving…');
             return;
         }
 

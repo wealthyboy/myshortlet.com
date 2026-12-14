@@ -60,6 +60,10 @@
                 if (response.status === 422 && result.errors) message = Object.values(result.errors).flat().join(' ');
                 throw new Error(message);
             }
+            if (panel.hasAttribute('data-edit-report')) {
+                window.location.reload();
+                return;
+            }
             rows.replaceChildren();
             for (const expense of result.rows) {
                 const row = rows.insertRow();

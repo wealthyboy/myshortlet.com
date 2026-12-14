@@ -21,6 +21,9 @@
 .utility-stats [data-us-delete] .btn{border-radius:999px}
 .utility-stats .us-attach-existing{min-width:140px;margin-top:6px;overflow-wrap:anywhere}
 .utility-stats .us-attach-existing .us-drop{padding:10px}
+.utility-stats .us-edit-entry{min-width:175px;max-width:290px;margin:6px 0}
+.utility-stats .us-edit-entry label{margin:6px 0}
+.utility-stats .us-edit-report-actions{margin:10px 0 20px}
 .utility-stats .us-preview-dialog{width:calc(100% - 28px);max-width:1050px;max-height:calc(100% - 28px);padding:clamp(14px, 3vw, 24px);border:1px solid #d6dce3;border-radius:12px;background:#fff;box-shadow:0 16px 48px rgba(20,29,42,.22)}
 .utility-stats .us-preview-dialog::backdrop{background:rgba(20,29,42,.5)}
 .utility-stats .us-preview-header{display:flex;align-items:center;justify-content:space-between;gap:12px}
@@ -29,9 +32,15 @@
 .utility-stats [hidden]{display:none!important}
 .utility-stats #electricity-transactions,.utility-stats #apartments-with-purchases{scroll-margin-top:20px}
 </style>
-<div class="container-fluid utility-stats" data-report-start="{{ $start }}" data-report-end="{{ $end }}" data-report-draft="{{ $isDraft ? '1' : '0' }}">
+<div class="container-fluid utility-stats" data-report-start="{{ $start }}" data-report-end="{{ $end }}" data-report-draft="{{ $isDraft ? '1' : '0' }}" @if($editReport) data-edit-report @endif>
 @php($statisticsPage = request()->routeIs('admin.utility-stats.statistics'))
-<h3 style="font-weight:700;margin:0 0 5px">{{ $statisticsPage ? 'Electricity Details' : 'Create Utility Report' }}</h3><p><a href="{{ route('admin.utility-stats.index', ['month' => $month]) }}" class="btn btn-default">← Electricity Stats</a></p><p class="us-muted">Electricity purchases and owner operating expenses. {{number_format($allCount)}} transactions stored across all dates.</p>
+<h3 style="font-weight:700;margin:0 0 5px">{{ $editReport ? 'Edit Utility Report' : ($statisticsPage ? 'Electricity Details' : 'Create Utility Report') }}</h3><p><a href="{{ route('admin.utility-stats.index', ['month' => $month]) }}" class="btn btn-default">← Electricity Stats</a></p>
+@if($editReport)
+    <p><strong>{{ $editReport->title }}</strong> · {{ \App\Support\AdminDate::range($start, $end) }}</p>
+    <p class="us-muted">Edit a saved entry below. Use Save &amp; Regenerate PDF to include any newly added entries and receipts.</p>
+@else
+    <p class="us-muted">Electricity purchases and owner operating expenses. {{number_format($allCount)}} transactions stored across all dates.</p>
+@endif
 @if($isDraft)
     <p>Only entries awaiting a report appear below.
         <a href="{{ route('admin.utility-stats.statistics', ['month' => $month, 'start_date' => $start, 'end_date' => $end, 'scope' => $scope, 'unit' => $unit]) }}">View expense history</a>
@@ -39,6 +48,16 @@
 @endif
 @if(session('success'))<div class="alert alert-success">{{session('success')}}</div>@endif
 @if($errors->any())<div class="alert alert-danger">{{implode(' ', $errors->all())}}</div>@endif
+@if($editReport)
+    <div class="us-actions us-edit-report-actions">
+        <form method="POST" action="{{ route('admin.utility-stats.reports.update', $editReport->id) }}" data-us-once data-us-report-save>
+            @csrf @method('PATCH')
+            <input type="hidden" name="version" value="{{ $reportVersion }}">
+            <button class="btn btn-primary" type="submit">Save &amp; Regenerate PDF</button>
+        </form>
+        <a class="btn btn-info" href="{{ route('admin.utility-stats.reports.download', $editReport->id) }}">Download PDF</a>
+    </div>
+@endif
 @if($scope === 'apartment')
     @include('admin.apartment-expenses.form')
 @endif
@@ -58,6 +77,12 @@
 @elseif($scope === 'apartment' || $scope === 'all_apartments')
     @include('admin.power-stats.estimated-revenue-summary')
 @endif
+@if($editReport)
+    <section class="card" id="electricity-transactions"><div class="card-body">
+        <h4>Electricity Transactions</h4>
+        @include('admin.power-stats.transaction-table')
+    </div></section>
+@else
 <section class="card" aria-labelledby="us-report-filters"><div class="card-body">
 <h4 id="us-report-filters">Report filters</h4>
 <form id="us-filter" method="GET" action="{{route($statisticsPage ? 'admin.utility-stats.statistics' : 'admin.utility-stats.create')}}" class="us-flex">
@@ -91,7 +116,8 @@
         </form>
     </div>
 </dialog>
-@if($scope === 'owner')
+@endif
+@if($scope === 'owner' || $editReport)
     <dialog id="us-receipt-dialog" class="us-preview-dialog us-receipt-dialog" aria-labelledby="us-receipt-title">
         <div class="us-preview-header">
             <h4 id="us-receipt-title">Receipt preview</h4>
@@ -103,9 +129,13 @@
     </dialog>
 @endif
 </div>
+@unless($editReport)
 <script defer src="{{ asset('js/admin/avm-utility-report.js') }}?v=202612150001"></script>
-@if($scope === 'owner')
+@endunless
+@if($scope === 'owner' || ($editReport && $scope !== 'apartment'))
     <script defer src="{{ asset('js/admin/avm-grouped-numbers.js') }}?v=1"></script>
-    <script defer src="{{ asset('js/admin/avm-utility-expenses.js') }}?v=3"></script>
+@endif
+@if($scope === 'owner' || $editReport)
+    <script defer src="{{ asset('js/admin/avm-utility-expenses.js') }}?v=4"></script>
 @endif
 @endsection
