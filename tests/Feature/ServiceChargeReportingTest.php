@@ -1017,6 +1017,44 @@ class ServiceChargeReportingTest extends TestCase
         $this->assertSame([], Storage::disk('local')->allFiles('utility-stats/expense-receipts'));
     }
 
+    public function test_stats_receipts_accept_20_mb_on_create_and_edit_and_reject_larger_uploads(): void
+    {
+        $this->prepareElectricityReport();
+        $range = ['scope' => 'owner', 'start_date' => '2026-12-01', 'end_date' => '2026-12-31'];
+        $period = ['report_start_date' => $range['start_date'], 'report_end_date' => $range['end_date']];
+        $file = fn (string $name, int $size) => UploadedFile::fake()
+            ->createWithContent($name.'.pdf', "%PDF-1.4\n%%EOF\n")->size($size);
+        $purchase = $period + ['purchase_date' => '2026-12-06', 'total_cost' => 450];
+        $upload = route('admin.utility-stats.diesel');
+
+        $this->get(route('admin.utility-stats.create', $range))->assertOk()
+            ->assertSee('data-max-upload-mb="20"', false)->assertSee('20 MB per upload.');
+        $this->post($upload, $purchase + ['receipts' => [$file('part-one', 12 * 1024), $file('part-two', 8 * 1024 + 1)]],
+            ['Accept' => 'application/json'])->assertUnprocessable()->assertJsonValidationErrors('receipts');
+        $this->post($upload, $purchase + ['receipt' => $file('legacy-over-limit', 20 * 1024 + 1)],
+            ['Accept' => 'application/json'])->assertUnprocessable()->assertJsonValidationErrors('receipt');
+        $this->assertDatabaseCount('power_diesel_purchases', 0);
+        $this->assertSame([], Storage::disk('local')->files('utility-stats/expense-receipts'));
+        $saved = $this->post($upload, $purchase + ['receipt' => $file('legacy-20mb', 20 * 1024)],
+            ['Accept' => 'application/json'])->assertCreated();
+        $entry = $saved->json('purchase.id');
+        $this->post(route('admin.utility-stats.reports.store'), $range)->assertRedirect();
+        $report = DB::table('power_saved_reports')->first();
+        $edit = route('admin.utility-stats.reports.edit', $report->id);
+        $update = route('admin.utility-stats.reports.update', $report->id);
+        $correction = $purchase + [
+            '_method' => 'PATCH', 'version' => hash('sha256', $report->file_path), 'kind' => 'diesel', 'entry_id' => $entry,
+        ];
+
+        $this->get($edit)->assertOk()->assertSee('data-max-upload-mb="20"', false)->assertSee('20 MB per upload.');
+        $this->post($update, $correction + ['receipts' => [$file('too-large', 20 * 1024 + 1)]],
+            ['Accept' => 'application/json'])->assertUnprocessable()->assertJsonValidationErrors('receipts.0');
+        $this->post($update, $correction + ['receipts' => [$file('edit-page-one', 12 * 1024), $file('edit-page-two', 8 * 1024)]])
+            ->assertRedirect($edit);
+        $this->get($edit)->assertSee('legacy-20mb.pdf')->assertSee('edit-page-one.pdf')->assertSee('edit-page-two.pdf');
+        $this->assertCount(3, Storage::disk('local')->files('utility-stats/expense-receipts'));
+    }
+
     private function prepareElectricityReport(bool $trackReportEntries = true): void
     {
         require_once database_path('migrations/2026_12_02_000001_create_power_stats_tables.php');

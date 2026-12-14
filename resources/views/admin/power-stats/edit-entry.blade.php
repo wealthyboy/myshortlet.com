@@ -46,7 +46,7 @@
                 </select>
             </label>
         @endif
-        @if($kind !== 'apartment-expense' && count($receipts ?? []) < 10)
+        @if($kind !== 'apartment-expense' && count($receipts ?? []) < \App\Support\UtilityExpenseReceipts::MAX_FILES)
             @include('admin.power-stats.receipt-input', ['inputId' => 'edit-receipts-'.$kind.'-'.$expense->id])
         @endif
         <button type="submit" class="btn btn-primary btn-sm">Save &amp; Regenerate PDF</button>

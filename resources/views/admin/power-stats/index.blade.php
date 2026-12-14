@@ -136,6 +136,6 @@
     <script defer src="{{ asset('js/admin/avm-grouped-numbers.js') }}?v=1"></script>
 @endif
 @if($scope === 'owner' || $editReport)
-    <script defer src="{{ asset('js/admin/avm-utility-expenses.js') }}?v=4"></script>
+    <script defer src="{{ asset('js/admin/avm-utility-expenses.js') }}?v=5"></script>
 @endif
 @endsection

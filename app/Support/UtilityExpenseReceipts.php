@@ -7,8 +7,13 @@ use Illuminate\Validation\ValidationException;
 
 final class UtilityExpenseReceipts
 {
-    public const LIST_RULE = 'nullable|array|max:10';
-    public const FILE_RULE = 'required|file|mimes:pdf,jpg,jpeg,png|max:10240';
+    public const MAX_FILES = 10;
+    public const MAX_UPLOAD_MB = 20;
+    private const FILE_RULES = 'file|mimes:pdf,jpg,jpeg,png|max:'.(self::MAX_UPLOAD_MB * 1024);
+    public const LIST_RULE = 'nullable|array|max:'.self::MAX_FILES;
+    public const REQUIRED_LIST_RULE = 'required|array|min:1|max:'.self::MAX_FILES;
+    public const FILE_RULE = 'required|'.self::FILE_RULES;
+    public const OPTIONAL_FILE_RULE = 'nullable|'.self::FILE_RULES;
 
     public static function forExpense(?object $expense): array
     {
@@ -44,11 +49,11 @@ final class UtilityExpenseReceipts
 
     public static function store(array $uploads, array &$storedPaths, array $existing = [], string $field = 'receipts'): array
     {
-        if (count($uploads) + count($existing) > 10) {
-            throw ValidationException::withMessages([$field => 'An entry can have up to 10 receipts.']);
+        if (count($uploads) + count($existing) > self::MAX_FILES) {
+            throw ValidationException::withMessages([$field => 'An entry can have up to '.self::MAX_FILES.' receipts.']);
         }
-        if (array_sum(array_map(static fn (UploadedFile $file) => $file->getSize(), $uploads)) > 10 * 1024 * 1024) {
-            throw ValidationException::withMessages([$field => 'Receipts must be 10 MB or less per upload.']);
+        if (array_sum(array_map(static fn (UploadedFile $file) => $file->getSize(), $uploads)) > self::MAX_UPLOAD_MB * 1024 * 1024) {
+            throw ValidationException::withMessages([$field => 'Receipts must be '.self::MAX_UPLOAD_MB.' MB or less per upload.']);
         }
 
         foreach ($uploads as $file) {

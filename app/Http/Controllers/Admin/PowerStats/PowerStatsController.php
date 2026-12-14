@@ -531,7 +531,7 @@ class PowerStatsController extends Controller
             'total_cost' => 'required|numeric|min:0',
             'supplier' => 'nullable|string|max:255',
             'notes' => 'nullable|string|max:2000',
-            'receipt' => 'nullable|file|mimes:pdf,jpg,jpeg,png|max:10240',
+            'receipt' => UtilityExpenseReceipts::OPTIONAL_FILE_RULE,
             'receipts' => UtilityExpenseReceipts::LIST_RULE,
             'receipts.*' => UtilityExpenseReceipts::FILE_RULE,
         ]);
@@ -601,7 +601,7 @@ class PowerStatsController extends Controller
     public function attachExpenseReceipts(Request $request, string $kind, int $id)
     {
         $data = $request->validate([
-            'receipts' => 'required|array|min:1|max:10',
+            'receipts' => UtilityExpenseReceipts::REQUIRED_LIST_RULE,
             'receipts.*' => UtilityExpenseReceipts::FILE_RULE,
         ]);
         $stored = [];

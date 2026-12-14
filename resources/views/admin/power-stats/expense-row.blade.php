@@ -37,7 +37,7 @@
         @else
             <span class="us-muted">—</span>
         @endif
-        @if(!($readOnly ?? false) && count($receipts) < 10)
+        @if(!($readOnly ?? false) && count($receipts) < \App\Support\UtilityExpenseReceipts::MAX_FILES)
             <details class="us-attach-existing">
                 <summary>Add receipts</summary>
                 <form method="POST" enctype="multipart/form-data" action="{{ route('admin.utility-stats.expenses.attach', $parameters) }}" data-us-once>

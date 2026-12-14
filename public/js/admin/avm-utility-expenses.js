@@ -71,8 +71,10 @@
         clear.hidden = files.length === 0;
 
         let error = '';
-        if (files.length > 10 || files.reduce((size, file) => size + file.size, 0) > 10 * 1024 * 1024) {
-            error = 'Select up to 10 receipts, 10 MB per upload.';
+        const maxCount = Number(picker.dataset.maxReceipts);
+        const maxUploadMb = Number(picker.dataset.maxUploadMb);
+        if (files.length > maxCount || files.reduce((size, file) => size + file.size, 0) > maxUploadMb * 1024 * 1024) {
+            error = 'Select up to ' + maxCount + ' receipts, ' + maxUploadMb + ' MB per upload.';
         } else if (files.some(file => !/\.(pdf|jpe?g|png)$/i.test(file.name))) {
             error = 'Select PDF, JPG or PNG receipts.';
         }
