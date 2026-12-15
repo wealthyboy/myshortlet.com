@@ -101,7 +101,11 @@ class PowerStatsController extends Controller
             ->first();
         $apartmentCount = UtilityStats::vendingByApartment($start, $end)->count();
 
-        return view('admin.power-stats.reports', compact('reports', 'month', 'start', 'end', 'monthly', 'apartmentCount'));
+        $today = CarbonImmutable::today('Africa/Lagos');
+        $yearlyStart = $today->startOfYear()->toDateString();
+        $yearlyEnd = $today->toDateString();
+
+        return view('admin.power-stats.reports', compact('reports', 'month', 'start', 'end', 'monthly', 'apartmentCount', 'yearlyStart', 'yearlyEnd'));
     }
 
     public function saveReport(Request $request)
@@ -324,11 +328,31 @@ class PowerStatsController extends Controller
         $query->where('id', $entryId)->update($values + ['updated_at' => now()]);
     }
 
-    public function saveYearlyReport()
+    public function saveYearlyReport(Request $request)
     {
-        $through = CarbonImmutable::today('Africa/Lagos');
-        $summary = DB::transaction(fn () => UtilityStats::yearlySummary($through));
-        $title = $through->year.' Year-to-Date Electricity Report';
+        $today = CarbonImmutable::today('Africa/Lagos');
+        $request->mergeIfMissing([
+            'yearly_start_date' => $today->startOfYear()->toDateString(),
+            'yearly_end_date' => $today->toDateString(),
+        ]);
+        $dates = $request->validate([
+            'yearly_start_date' => 'required|date_format:Y-m-d|before_or_equal:'.$today->toDateString(),
+            'yearly_end_date' => 'required|date_format:Y-m-d|after_or_equal:yearly_start_date|before_or_equal:'.$today->toDateString(),
+        ], [], [
+            'yearly_start_date' => 'start date',
+            'yearly_end_date' => 'end date',
+        ]);
+        $from = CarbonImmutable::parse($dates['yearly_start_date'], 'Africa/Lagos');
+        $through = CarbonImmutable::parse($dates['yearly_end_date'], 'Africa/Lagos');
+        $summary = DB::transaction(fn () => UtilityStats::yearlySummary($through, $from));
+        $sameYear = $from->year === $through->year;
+        $startsAtYearBeginning = $summary['start'] === $from->startOfYear()->toDateString();
+        [$title, $summary['total_label']] = match (true) {
+            !$sameYear => [$from->year.' to '.$through->year.' Electricity Summary', 'Period total'],
+            !$startsAtYearBeginning => [$through->year.' Electricity Summary', 'Period total'],
+            $summary['end'] === $through->endOfYear()->toDateString() => [$through->year.' Annual Electricity Report', 'Annual total'],
+            default => [$through->year.' Year-to-Date Electricity Report', 'Year-to-date total'],
+        };
         $pdf = app('dompdf.wrapper')->loadView('admin.power-stats.yearly-pdf', compact('title', 'summary'))
             ->setPaper('a4')->output();
         $totals = $summary['totals'];
@@ -952,8 +976,9 @@ class PowerStatsController extends Controller
         $estimatedBillRows = $this->estimatedBills($range, $scope, $unit, $pendingOnly, $reportId)->orderBy('unit')->orderBy('bill_date')->get();
         $serviceCharge = $this->apartmentServiceCharge($scope, $unit, $end);
         $apartmentExpenses = ApartmentMiscellaneousExpenses::forReport($scope, $unit, $start, $end, $pendingOnly, $reportId);
+        $monthsWithoutVending = $scope === 'owner' ? UtilityStats::apartmentsWithoutVendingByMonth($rows, $start, $end) : [];
 
-        return compact('start', 'end', 'scope', 'unit', 'rows', 'dieselRows', 'miscRows', 'billRows', 'estimatedBillRows', 'serviceCharge', 'apartmentExpenses');
+        return compact('start', 'end', 'scope', 'unit', 'rows', 'dieselRows', 'miscRows', 'billRows', 'estimatedBillRows', 'serviceCharge', 'apartmentExpenses', 'monthsWithoutVending');
     }
 
     private function reportPdfResponse(string $pdf, string $filename, string $disposition)

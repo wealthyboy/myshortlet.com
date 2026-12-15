@@ -3,7 +3,7 @@
 <head>
     <meta charset="utf-8">
     <title>{{ $title }}</title>
-    @include('admin.power-stats.balance-colors')
+    @include('admin.power-stats.yearly-highlights')
     <style>
         @page { margin: 32pt; }
         body { color: #1c2934; font: 10pt "DejaVu Sans", sans-serif; }
@@ -15,8 +15,8 @@
         thead th { background: #24527a; color: white; font-size: 9pt; }
         tbody th { font-weight: normal; }
         tbody tr:nth-child(even) { background: #f4f7fa; }
-        tfoot { background: #dce8f4; font-weight: bold; }
-        .yearly-result { font-size: 12pt; margin: 16pt 0 7pt; }
+        tfoot { display: table-row-group; background: #dce8f4; font-weight: bold; }
+        .yearly-result { font-size: 12pt; page-break-inside: avoid; }
         .yearly-note { color: #465568; line-height: 1.5; margin: 0; }
     </style>
 </head>

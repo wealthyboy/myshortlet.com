@@ -1,7 +1,7 @@
 @extends('admin.layouts.app')
 
 @section('content')
-@include('admin.power-stats.balance-colors')
+@include('admin.power-stats.yearly-highlights')
 <style>
 .yearly-report { padding: 24px clamp(14px, 3vw, 32px); }
 .yearly-report .card { padding: clamp(14px, 3vw, 24px); border-radius: 10px; }
@@ -12,7 +12,6 @@
 .yearly-report th, .yearly-report td { text-align: right; white-space: nowrap; }
 .yearly-report th:first-child { text-align: left; }
 .yearly-report tfoot { background: #eef3f8; }
-.yearly-report .yearly-result { margin: 16px 0 10px; font-weight: 700; }
 </style>
 <div class="container-fluid yearly-report">
     <section class="card" aria-labelledby="yearly-heading">

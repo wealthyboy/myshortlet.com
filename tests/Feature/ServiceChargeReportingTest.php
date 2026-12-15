@@ -803,10 +803,12 @@ class ServiceChargeReportingTest extends TestCase
             ['bill_date' => '2026-12-15', 'amount' => 999],
         ]);
 
-        $this->get(route('admin.utility-stats.index', ['month' => '2025-10']))
-            ->assertOk()->assertSee('Generate Yearly Report');
         CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-13 23:30:00', 'UTC'));
         try {
+            $this->get(route('admin.utility-stats.index', ['month' => '2025-10']))
+                ->assertOk()->assertSee('Generate Yearly Report')
+                ->assertSee('name="yearly_start_date" value="2026-01-01"', false)
+                ->assertSee('name="yearly_end_date" value="2026-12-14"', false);
             $created = $this->post(route('admin.utility-stats.yearly.store'), ['month' => '2025-10']);
         } finally {
             CarbonImmutable::setTestNow();
@@ -854,6 +856,62 @@ class ServiceChargeReportingTest extends TestCase
         $this->assertDatabaseCount('power_miscellaneous_expenses', 1);
         $this->assertDatabaseCount('power_utility_bills', 1);
         $this->assertDatabaseCount('power_estimated_utility_bills', 3);
+    }
+
+    public function test_yearly_reports_accept_prior_years_and_respect_partial_month_boundaries(): void
+    {
+        $this->prepareElectricityReport();
+        (require database_path('migrations/2026_12_14_000001_add_yearly_summary_to_power_saved_reports.php'))->up();
+        DB::table('power_transactions')->insert([
+            ['source_key' => 'before-range', 'token_date' => '2024-12-19 23:59:59', 'amount' => 999],
+            ['source_key' => 'start-day', 'token_date' => '2024-12-20 00:00:00', 'amount' => 100],
+            ['source_key' => 'end-day', 'token_date' => '2025-02-10 23:59:59', 'amount' => 300],
+            ['source_key' => 'after-range', 'token_date' => '2025-02-11 00:00:00', 'amount' => 999],
+        ]);
+        DB::table('power_estimated_utility_bills')->insert(['bill_date' => '2024-12-21', 'amount' => 40]);
+        DB::table('power_utility_bills')->insert(['bill_date' => '2024-12-20', 'amount' => 180]);
+        DB::table('power_diesel_purchases')->insert(['purchase_date' => '2025-02-10', 'total_cost' => 100]);
+        $store = route('admin.utility-stats.yearly.store');
+        CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-12-15 08:00:00', 'Africa/Lagos'));
+        try {
+            $this->postJson($store, ['yearly_start_date' => '2025-02-10', 'yearly_end_date' => '2024-12-20'])
+                ->assertUnprocessable()->assertJsonValidationErrors('yearly_end_date');
+            $this->postJson($store, ['yearly_start_date' => '2026-01-01', 'yearly_end_date' => '2026-12-16'])
+                ->assertUnprocessable()->assertJsonValidationErrors('yearly_end_date');
+            $this->postJson($store, ['yearly_start_date' => '2025-02-30', 'yearly_end_date' => '2025-03-02'])
+                ->assertUnprocessable()->assertJsonValidationErrors('yearly_start_date');
+            $this->assertDatabaseCount('power_saved_reports', 0);
+
+            $created = $this->post($store, ['yearly_start_date' => '2024-12-20', 'yearly_end_date' => '2025-02-10']);
+            $report = DB::table('power_saved_reports')->first();
+            $url = route('admin.utility-stats.yearly.show', $report->id);
+            $created->assertRedirect($url);
+            $this->assertSame('2024-12-20', $report->start_date);
+            $this->assertSame('2025-02-10', $report->end_date);
+            $summary = json_decode($report->yearly_summary, true, 512, JSON_THROW_ON_ERROR);
+            $this->assertSame(['2024-12', '2025-01', '2025-02'], array_column($summary['months'], 'month'));
+            $this->assertSame(2, $summary['totals']['transactions']);
+            $this->assertEquals(440, $summary['totals']['revenue']);
+            $this->assertEquals(280, $summary['totals']['expenses']);
+            $this->assertEquals(160, $summary['totals']['balance']);
+            $this->get($url)->assertOk()
+                ->assertSeeInOrder(['2024 to 2025 Electricity Summary', 'December 2024', 'January 2025', 'February 2025', 'Period total', 'Profit ₦160.00'])
+                ->assertSee('class="utility-loss">-₦40.00', false)
+                ->assertSee('class="utility-profit">₦200.00', false)
+                ->assertSee('class="yearly-result utility-profit"', false);
+            $this->get(route('admin.utility-stats.reports.download', $report->id))
+                ->assertDownload('utility-stats-yearly-2024-12-20-to-2025-02-10-'.$report->id.'.pdf');
+            if ($directory = getenv('AVM_TEST_PDF_DIR')) {
+                file_put_contents($directory.'/historic-electricity.pdf', Storage::disk('local')->get($report->file_path));
+            }
+
+            $this->post($store, ['yearly_start_date' => '2025-01-01', 'yearly_end_date' => '2025-12-31'])->assertRedirect();
+            $annual = DB::table('power_saved_reports')->where('title', '2025 Annual Electricity Report')->first();
+            $this->assertNotNull($annual);
+            $this->get(route('admin.utility-stats.yearly.show', $annual->id))->assertOk()->assertSee('Annual total');
+        } finally {
+            CarbonImmutable::setTestNow();
+        }
     }
 
     public function test_fresh_monthly_reports_only_include_unreported_entries_and_keep_the_full_history(): void
@@ -1136,6 +1194,45 @@ class ServiceChargeReportingTest extends TestCase
             ->assertRedirect($edit);
         $this->get($edit)->assertSee('legacy-20mb.pdf')->assertSee('edit-page-one.pdf')->assertSee('edit-page-two.pdf');
         $this->assertCount(3, Storage::disk('local')->files('utility-stats/expense-receipts'));
+    }
+
+    public function test_owner_report_lists_apartments_without_vending_for_each_selected_month(): void
+    {
+        $this->prepareElectricityReport();
+        DB::table('power_transactions')->insert([
+            ['source_key' => 'before-report', 'token_date' => '2025-12-14 23:59:59', 'account' => 'AFLOOR3', 'external_label' => null, 'amount' => 100],
+            ['source_key' => 'mars-december', 'token_date' => '2025-12-15 00:00:00', 'account' => null, 'external_label' => ' afloor1 ', 'amount' => 100],
+            ['source_key' => 'boutique-december', 'token_date' => '2025-12-16 09:00:00', 'account' => 'BOUTIQUE', 'external_label' => null, 'amount' => 100],
+            ['source_key' => 'maison-january', 'token_date' => '2026-01-10 23:59:59', 'account' => 'C2FLOOOR1', 'external_label' => null, 'amount' => 100],
+            ['source_key' => 'after-report', 'token_date' => '2026-01-11 00:00:00', 'account' => 'AFLOOR1', 'external_label' => null, 'amount' => 100],
+        ]);
+        DB::table('power_estimated_utility_bills')->insert(['bill_date' => '2025-12-18', 'amount' => 100, 'unit' => 'AFLOOR3']);
+        $rendered = [];
+        \Illuminate\Support\Facades\View::composer('admin.power-stats.pdf', function ($view) use (&$rendered) {
+            $rendered[] = $view->getData()['monthsWithoutVending'];
+        });
+        $period = ['start_date' => '2025-12-15', 'end_date' => '2026-01-10'];
+        $owner = $period + ['scope' => 'owner'];
+        $this->get(route('admin.utility-stats.reports.preview', $owner))->assertOk();
+        $this->post(route('admin.utility-stats.reports.store'), $owner)->assertRedirect();
+        $this->get(route('admin.utility-stats.pdf', $period + ['scope' => 'apartment', 'unit' => 'AFLOOR1']))->assertOk();
+
+        $this->assertSame($rendered[0], $rendered[1]);
+        $this->assertSame([], $rendered[2]);
+        [$december, $january] = $rendered[0];
+        $this->assertSame(['2025-12-15', '2025-12-31'], [$december['start'], $december['end']]);
+        $this->assertSame(['2026-01-01', '2026-01-10'], [$january['start'], $january['end']]);
+        $apartments = \App\Support\UtilityStats::UNITS;
+        $this->assertSame(array_diff_key($apartments, ['AFLOOR1' => true]), $december['apartments']);
+        $this->assertSame(array_diff_key($apartments, ['C2FLOOR1' => true]), $january['apartments']);
+        $html = view('admin.power-stats.pdf-apartments-without-vending', ['monthsWithoutVending' => $rendered[0]])->render();
+        $this->assertStringContainsString('Apartments that did not vend electricity', $html);
+        $this->assertStringContainsString('21 apartments with no recorded vending', $html);
+        $this->assertStringNotContainsString('BOUTIQUE', $html);
+        $report = DB::table('power_saved_reports')->first();
+        if ($directory = getenv('AVM_TEST_PDF_DIR')) {
+            file_put_contents($directory.'/owner-apartments-without-vending.pdf', Storage::disk('local')->get($report->file_path));
+        }
     }
 
     public function test_utility_reports_append_every_page_from_uploaded_pdf_receipts(): void

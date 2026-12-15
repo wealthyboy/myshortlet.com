@@ -12,6 +12,9 @@
 .ur-monthly-card strong{font-size:clamp(22px,2vw,30px);line-height:1.2;overflow-wrap:anywhere;margin-bottom:14px}
 .ur-monthly-card a{margin-top:auto;margin-bottom:0}
 .ur-index .ur-report-table .ur-actions{flex-wrap:wrap;min-width:180px}
+.ur-top > .ur-actions,.ur-yearly-picker{align-items:flex-end}
+.ur-yearly-picker{display:flex;gap:8px;flex-wrap:wrap}
+.ur-yearly-picker .form-control{min-width:135px}
 @media(max-width:740px){.ur-monthly-cards{grid-template-columns:1fr}}
 </style>
 <div class="container-fluid ur-index">
@@ -19,8 +22,16 @@
   <h3 style="font-weight:700;margin:0 0 12px">Electricity Stats</h3>
   <div class="ur-actions">
    <a href="{{ route('admin.utility-stats.create', ['month' => $month]) }}" class="btn btn-primary">+ Create Report</a>
-   <form method="POST" action="{{ route('admin.utility-stats.yearly.store') }}">
+   <form method="POST" action="{{ route('admin.utility-stats.yearly.store') }}" class="ur-yearly-picker" aria-label="Yearly report date range">
     @csrf
+    <div>
+     <label for="ur-yearly-from">From</label>
+     <input id="ur-yearly-from" class="form-control" type="date" name="yearly_start_date" value="{{ old('yearly_start_date', $yearlyStart) }}" max="{{ $yearlyEnd }}" required>
+    </div>
+    <div>
+     <label for="ur-yearly-to">To</label>
+     <input id="ur-yearly-to" class="form-control" type="date" name="yearly_end_date" value="{{ old('yearly_end_date', $yearlyEnd) }}" max="{{ $yearlyEnd }}" required>
+    </div>
     <button type="submit" class="btn btn-primary">Generate Yearly Report</button>
    </form>
    <form method="POST" action="{{ route('admin.utility-stats.refresh') }}">
@@ -67,7 +78,7 @@
   <form action="{{ route('admin.utility-stats.index') }}" method="GET" class="ur-filters">
    <input type="hidden" name="month" value="{{ $month }}">
    <div><label>Search</label><input class="form-control" name="q" value="{{request('q')}}" placeholder="Report or apartment"></div>
-   <div><label>Report type</label><select class="form-control" name="scope"><option value="">All report types</option><option value="owner" {{request('scope')==='owner'?'selected':''}}>Owner's Report</option><option value="all_apartments" {{request('scope')==='all_apartments'?'selected':''}}>All Apartments</option><option value="apartment" {{request('scope')==='apartment'?'selected':''}}>Individual Apartment</option><option value="yearly" {{request('scope')==='yearly'?'selected':''}}>Year-to-Date Report</option></select></div>
+   <div><label>Report type</label><select class="form-control" name="scope"><option value="">All report types</option><option value="owner" {{request('scope')==='owner'?'selected':''}}>Owner's Report</option><option value="all_apartments" {{request('scope')==='all_apartments'?'selected':''}}>All Apartments</option><option value="apartment" {{request('scope')==='apartment'?'selected':''}}>Individual Apartment</option><option value="yearly" {{request('scope')==='yearly'?'selected':''}}>Yearly Electricity Report</option></select></div>
    <div><label>Period from</label><input class="form-control" type="date" name="start_date" value="{{request('start_date')}}"></div>
    <div><label>Period to</label><input class="form-control" type="date" name="end_date" value="{{request('end_date')}}"></div>
    <button type="submit" class="btn btn-primary">Apply Filters</button><a class="btn btn-default" href="{{ route('admin.utility-stats.index', ['month' => $month]) }}">Reset</a>

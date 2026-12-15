@@ -5,7 +5,7 @@
     $class = \App\Support\UtilityStats::balanceClass($balance);
     $money = static fn ($amount) => ($amount < 0 ? '-' : '').'₦'.number_format(abs($amount), 2);
 @endphp
-<table class="table">
+<table class="table yearly-summary-table">
     <thead>
         <tr>
             <th scope="col">Month</th>
@@ -28,7 +28,7 @@
     </tbody>
     <tfoot>
         <tr>
-            <th scope="row">Year-to-date total</th>
+            <th scope="row">{{ $summary['total_label'] ?? 'Year-to-date total' }}</th>
             <td>{{ number_format($totals['transactions']) }}</td>
             <td>{{ $money($totals['revenue']) }}</td>
             <td>{{ $money($totals['expenses']) }}</td>

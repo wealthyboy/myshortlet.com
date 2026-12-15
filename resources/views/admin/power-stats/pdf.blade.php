@@ -49,6 +49,7 @@ $otherTotal = $miscRows->filter(fn($m) => !in_array(($m->category ?? 'other'), [
 <p>Electricity vended via myxtate: ₦{{ number_format($vended,2) }} | Total purchased: {{ number_format($kwhTotal,2) }} kWh | Transactions: {{ $rows->count() }}</p>
 <p>Electricity bills, diesel and miscellaneous expenses are counted once. Missing entries within the selected date range appear as ₦0.00.</p>
 </div>
+@includeWhen(!empty($monthsWithoutVending), 'admin.power-stats.pdf-apartments-without-vending')
 @else
 <table class="owner-summary"><tbody>
 <tr><th>Electricity Revenue</th><td>₦{{ number_format($electricityRevenue,2) }}</td></tr>

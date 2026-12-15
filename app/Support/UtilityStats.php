@@ -80,10 +80,11 @@ class UtilityStats
             ->first();
     }
 
-    public static function yearlySummary(CarbonImmutable $through): array
+    public static function yearlySummary(CarbonImmutable $through, ?CarbonImmutable $from = null): array
     {
-        $firstMonth = $through->startOfYear();
-        $start = $firstMonth->toDateString();
+        $from ??= $through->startOfYear();
+        $firstMonth = $from->startOfMonth();
+        $start = $from->toDateString();
         $end = $through->toDateString();
         $vending = self::transactions($start, $end)
             ->selectRaw('SUBSTR(token_date, 1, 7) AS month, COUNT(*) AS transactions, SUM(amount) AS vended, SUM(cost) AS cost')
@@ -146,6 +147,30 @@ class UtilityStats
         return self::vendingByUnit(self::transactions($start, $end, 'all_apartments'), self::UNITS);
     }
 
+    public static function apartmentsWithoutVendingByMonth(Collection $transactions, string $start, string $end): array
+    {
+        $vended = [];
+        foreach ($transactions as $transaction) {
+            $account = self::vendingUnit($transaction, self::UNITS);
+            if (isset(self::UNITS[$account])) {
+                $vended[substr($transaction->token_date, 0, 7)][$account] = true;
+            }
+        }
+
+        $months = [];
+        $lastMonth = CarbonImmutable::parse($end)->startOfMonth();
+        for ($month = CarbonImmutable::parse($start)->startOfMonth(); $month <= $lastMonth; $month = $month->addMonth()) {
+            $months[] = [
+                'label' => $month->format('F Y'),
+                'start' => max($start, $month->toDateString()),
+                'end' => min($end, $month->endOfMonth()->toDateString()),
+                'apartments' => array_diff_key(self::UNITS, $vended[$month->format('Y-m')] ?? []),
+            ];
+        }
+
+        return $months;
+    }
+
     public static function vendingByCommercialUnit(string $start, string $end): Collection
     {
         $transactions = self::whereUnitLabels(self::transactions($start, $end), array_keys(self::COMMERCIAL_UNITS));
@@ -159,11 +184,7 @@ class UtilityStats
             ->selectRaw('account, external_label, COUNT(*) AS transactions, SUM(amount) AS amount, SUM(cost) AS cost, SUM(kwh) AS kwh')
             ->groupBy('account', 'external_label')
             ->get()
-            ->groupBy(static function ($row) use ($units) {
-                $account = self::normalized($row->account);
-
-                return isset($units[$account]) ? $account : self::normalized($row->external_label);
-            })
+            ->groupBy(static fn ($row) => self::vendingUnit($row, $units))
             ->map(static function ($rows) {
                 return [
                     'transactions' => $rows->sum('transactions'),
@@ -173,6 +194,13 @@ class UtilityStats
                 ];
             })
             ->sortKeys();
+    }
+
+    private static function vendingUnit(object $transaction, array $units): string
+    {
+        $account = self::normalized($transaction->account);
+
+        return isset($units[$account]) ? $account : self::normalized($transaction->external_label);
     }
 
     public static function recentUnitTransactions(string $unit, string $end, int $limit): Collection
