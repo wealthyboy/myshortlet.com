@@ -9,9 +9,11 @@
     <thead>
         <tr>
             <th scope="col">Month</th>
-            <th scope="col">Number of transactions</th>
+            <th scope="col">Transactions</th>
             <th scope="col">Revenue</th>
-            <th scope="col">Expenses</th>
+            <th scope="col">Eko Power</th>
+            <th scope="col">Diesel</th>
+            <th scope="col">Total expenses</th>
             <th scope="col">Balance</th>
         </tr>
     </thead>
@@ -21,6 +23,8 @@
                 <th scope="row">{{ \Carbon\Carbon::createFromFormat('!Y-m', $month['month'])->format('F Y') }}</th>
                 <td>{{ number_format($month['transactions']) }}</td>
                 <td>{{ $money($month['revenue']) }}</td>
+                <td>{{ $money($month['bill']) }}</td>
+                <td>{{ $money($month['diesel']) }}</td>
                 <td>{{ $money($month['expenses']) }}</td>
                 <td class="{{ \App\Support\UtilityStats::balanceClass($month['balance']) }}">{{ $money($month['balance']) }}</td>
             </tr>
@@ -31,10 +35,12 @@
             <th scope="row">{{ $summary['total_label'] ?? 'Year-to-date total' }}</th>
             <td>{{ number_format($totals['transactions']) }}</td>
             <td>{{ $money($totals['revenue']) }}</td>
+            <td>{{ $money($totals['bill']) }}</td>
+            <td>{{ $money($totals['diesel']) }}</td>
             <td>{{ $money($totals['expenses']) }}</td>
             <td class="{{ $class }}">{{ $money($balance) }}</td>
         </tr>
     </tfoot>
 </table>
 <h4 class="yearly-result {{ $class }}">Facility electricity result · {{ $result }} {{ $money(abs($balance)) }}</h4>
-<p class="yearly-note">Revenue includes electricity vended and estimated electricity billing. Expenses include electricity bills, diesel, and facility maintenance and miscellaneous costs.</p>
+<p class="yearly-note">Revenue includes electricity vended and estimated electricity billing. Total expenses include Eko Power, diesel, facility maintenance, and miscellaneous costs.</p>

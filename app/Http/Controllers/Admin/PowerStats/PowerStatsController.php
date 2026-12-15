@@ -354,7 +354,7 @@ class PowerStatsController extends Controller
             default => [$through->year.' Year-to-Date Electricity Report', 'Year-to-date total'],
         };
         $pdf = app('dompdf.wrapper')->loadView('admin.power-stats.yearly-pdf', compact('title', 'summary'))
-            ->setPaper('a4')->output();
+            ->setPaper('a4', 'landscape')->output();
         $totals = $summary['totals'];
         $id = $this->storeReport($pdf, [
             'title' => $title,

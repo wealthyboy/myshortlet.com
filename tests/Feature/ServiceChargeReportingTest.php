@@ -833,6 +833,9 @@ class ServiceChargeReportingTest extends TestCase
 
         DB::table('power_transactions')->where('source_key', 'jan')->update(['amount' => 2000]);
         $this->get($url)->assertOk()->assertSee('1st January 2026 - 14th December 2026')
+            ->assertSeeInOrder(['Revenue', 'Eko Power', 'Diesel', 'Total expenses', 'Balance'])
+            ->assertSeeInOrder(['January 2026', '₦125.55', '₦30.22', '₦0.00', '₦30.22', '₦95.33'])
+            ->assertSeeInOrder(['February 2026', '₦0.00', '₦0.00', '₦175.80', '₦175.80', '-₦175.80'])
             ->assertSee('class="utility-profit">₦95.33', false)
             ->assertSee('class="utility-loss">-₦175.80', false)
             ->assertSee('class="">₦0.00', false)
@@ -905,10 +908,23 @@ class ServiceChargeReportingTest extends TestCase
                 file_put_contents($directory.'/historic-electricity.pdf', Storage::disk('local')->get($report->file_path));
             }
 
+            DB::table('power_transactions')->insert([
+                ['source_key' => 'annual-march', 'token_date' => '2025-03-12 09:00:00', 'amount' => 500123400.75],
+                ['source_key' => 'annual-december', 'token_date' => '2025-12-12 09:00:00', 'amount' => 81000300.25],
+            ]);
+            DB::table('power_utility_bills')->insert(['bill_date' => '2025-12-31', 'amount' => 200123400.50]);
+            DB::table('power_diesel_purchases')->insert(['purchase_date' => '2025-12-31', 'total_cost' => 75000400.25]);
+            DB::table('power_miscellaneous_expenses')->insert([
+                'expense_date' => '2025-12-13', 'description' => 'Maintenance', 'amount' => 5000500.75,
+            ]);
             $this->post($store, ['yearly_start_date' => '2025-01-01', 'yearly_end_date' => '2025-12-31'])->assertRedirect();
             $annual = DB::table('power_saved_reports')->where('title', '2025 Annual Electricity Report')->first();
             $this->assertNotNull($annual);
-            $this->get(route('admin.utility-stats.yearly.show', $annual->id))->assertOk()->assertSee('Annual total');
+            $this->get(route('admin.utility-stats.yearly.show', $annual->id))->assertOk()
+                ->assertSeeInOrder(['December 2025', '₦81,000,300.25', '₦200,123,400.50', '₦75,000,400.25', '₦280,124,301.50', '-₦199,124,001.25', 'Annual total']);
+            if ($directory = getenv('AVM_TEST_PDF_DIR')) {
+                file_put_contents($directory.'/annual-electricity-large.pdf', Storage::disk('local')->get($annual->file_path));
+            }
         } finally {
             CarbonImmutable::setTestNow();
         }
