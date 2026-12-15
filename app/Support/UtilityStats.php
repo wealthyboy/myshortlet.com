@@ -158,13 +158,19 @@ class UtilityStats
         return self::vendingByUnit(self::transactions($start, $end, 'all_apartments'), self::UNITS);
     }
 
-    public static function apartmentsWithoutVendingByMonth(Collection $transactions, string $start, string $end): array
+    public static function apartmentsWithoutVendingByMonth(Collection $transactions, Collection $estimatedBills, string $start, string $end): array
     {
-        $vended = [];
+        $covered = [];
         foreach ($transactions as $transaction) {
             $account = self::vendingUnit($transaction, self::UNITS);
             if (isset(self::UNITS[$account])) {
-                $vended[substr($transaction->token_date, 0, 7)][$account] = true;
+                $covered[substr($transaction->token_date, 0, 7)][$account] = true;
+            }
+        }
+        foreach ($estimatedBills as $bill) {
+            $account = self::normalized($bill->unit);
+            if (isset(self::UNITS[$account])) {
+                $covered[substr($bill->bill_date, 0, 7)][$account] = true;
             }
         }
 
@@ -175,7 +181,7 @@ class UtilityStats
                 'label' => $month->format('F Y'),
                 'start' => max($start, $month->toDateString()),
                 'end' => min($end, $month->endOfMonth()->toDateString()),
-                'apartments' => array_diff_key(self::UNITS, $vended[$month->format('Y-m')] ?? []),
+                'apartments' => array_diff_key(self::UNITS, $covered[$month->format('Y-m')] ?? []),
             ];
         }
 

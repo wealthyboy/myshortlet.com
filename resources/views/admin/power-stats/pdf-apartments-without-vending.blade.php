@@ -5,13 +5,13 @@
         <h3>{{ $month['label'] }}</h3>
         <p>{{ \App\Support\AdminDate::range($month['start'], $month['end']) }} ·
             @if($count)
-                {{ $count }} {{ \Illuminate\Support\Str::plural('apartment', $count) }} with no recorded vending
+                {{ $count }} {{ \Illuminate\Support\Str::plural('apartment', $count) }} with no vending or estimated billing
             @else
-                All apartments vended electricity
+                All apartments vended electricity or had estimated billing
             @endif
         </p>
         @if($count)
-            <table style="table-layout:fixed" aria-label="Apartments with no recorded vending in {{ $month['label'] }}">
+            <table style="table-layout:fixed" aria-label="Apartments with no vending or estimated billing in {{ $month['label'] }}">
                 <tbody>
                     @foreach(array_chunk($month['apartments'], 3) as $row)
                         <tr>

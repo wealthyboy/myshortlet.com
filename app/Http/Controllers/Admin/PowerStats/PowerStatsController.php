@@ -974,7 +974,9 @@ class PowerStatsController extends Controller
         $estimatedBillRows = $this->estimatedBills($range, $scope, $unit, $pendingOnly, $reportId)->orderBy('unit')->orderBy('bill_date')->get();
         $serviceCharge = $this->apartmentServiceCharge($scope, $unit, $end);
         $apartmentExpenses = ApartmentMiscellaneousExpenses::forReport($scope, $unit, $start, $end, $pendingOnly, $reportId);
-        $monthsWithoutVending = $scope === 'owner' ? UtilityStats::apartmentsWithoutVendingByMonth($rows, $start, $end) : [];
+        $monthsWithoutVending = $scope === 'owner'
+            ? UtilityStats::apartmentsWithoutVendingByMonth($rows, $estimatedBillRows, $start, $end)
+            : [];
 
         return compact('start', 'end', 'scope', 'unit', 'rows', 'dieselRows', 'miscRows', 'billRows', 'estimatedBillRows', 'serviceCharge', 'apartmentExpenses', 'monthsWithoutVending');
     }

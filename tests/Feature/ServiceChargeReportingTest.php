@@ -1293,7 +1293,7 @@ class ServiceChargeReportingTest extends TestCase
         $this->assertCount(3, Storage::disk('local')->files('utility-stats/expense-receipts'));
     }
 
-    public function test_owner_report_lists_apartments_without_vending_for_each_selected_month(): void
+    public function test_owner_report_lists_apartments_without_vending_or_estimated_billing_for_each_month(): void
     {
         $this->prepareElectricityReport();
         DB::table('power_transactions')->insert([
@@ -1303,7 +1303,12 @@ class ServiceChargeReportingTest extends TestCase
             ['source_key' => 'maison-january', 'token_date' => '2026-01-10 23:59:59', 'account' => 'C2FLOOOR1', 'external_label' => null, 'amount' => 100],
             ['source_key' => 'after-report', 'token_date' => '2026-01-11 00:00:00', 'account' => 'AFLOOR1', 'external_label' => null, 'amount' => 100],
         ]);
-        DB::table('power_estimated_utility_bills')->insert(['bill_date' => '2025-12-18', 'amount' => 100, 'unit' => 'AFLOOR3']);
+        DB::table('power_estimated_utility_bills')->insert([
+            ['bill_date' => '2025-12-18', 'amount' => 100, 'unit' => 'AFLOOR3'],
+            ['bill_date' => '2025-12-18', 'amount' => 100, 'unit' => 'RESTAURANT'],
+            ['bill_date' => '2026-01-09', 'amount' => 100, 'unit' => null],
+            ['bill_date' => '2026-01-11', 'amount' => 100, 'unit' => 'BFLOOR5'],
+        ]);
         $rendered = [];
         \Illuminate\Support\Facades\View::composer('admin.power-stats.pdf', function ($view) use (&$rendered) {
             $rendered[] = $view->getData()['monthsWithoutVending'];
@@ -1312,21 +1317,27 @@ class ServiceChargeReportingTest extends TestCase
         $owner = $period + ['scope' => 'owner'];
         $this->get(route('admin.utility-stats.reports.preview', $owner))->assertOk();
         $this->post(route('admin.utility-stats.reports.store'), $owner)->assertRedirect();
+        $report = DB::table('power_saved_reports')->first();
+        $this->patch(route('admin.utility-stats.reports.update', $report->id), ['version' => hash('sha256', $report->file_path)])
+            ->assertRedirect();
         $this->get(route('admin.utility-stats.pdf', $period + ['scope' => 'apartment', 'unit' => 'AFLOOR1']))->assertOk();
 
         $this->assertSame($rendered[0], $rendered[1]);
-        $this->assertSame([], $rendered[2]);
+        $this->assertSame($rendered[0], $rendered[2]);
+        $this->assertSame([], $rendered[3]);
         [$december, $january] = $rendered[0];
         $this->assertSame(['2025-12-15', '2025-12-31'], [$december['start'], $december['end']]);
         $this->assertSame(['2026-01-01', '2026-01-10'], [$january['start'], $january['end']]);
         $apartments = \App\Support\UtilityStats::UNITS;
-        $this->assertSame(array_diff_key($apartments, ['AFLOOR1' => true]), $december['apartments']);
+        $this->assertSame(array_diff_key($apartments, ['AFLOOR1' => true, 'AFLOOR3' => true]), $december['apartments']);
         $this->assertSame(array_diff_key($apartments, ['C2FLOOR1' => true]), $january['apartments']);
         $html = view('admin.power-stats.pdf-apartments-without-vending', ['monthsWithoutVending' => $rendered[0]])->render();
         $this->assertStringContainsString('Apartments that did not vend electricity', $html);
-        $this->assertStringContainsString('21 apartments with no recorded vending', $html);
+        $this->assertStringContainsString('20 apartments with no vending or estimated billing', $html);
+        $this->assertStringContainsString('21 apartments with no vending or estimated billing', $html);
         $this->assertStringNotContainsString('BOUTIQUE', $html);
-        $report = DB::table('power_saved_reports')->first();
+        $report = DB::table('power_saved_reports')->find($report->id);
+        $this->assertEquals(300, $report->estimated_billing_total);
         if ($directory = getenv('AVM_TEST_PDF_DIR')) {
             file_put_contents($directory.'/owner-apartments-without-vending.pdf', Storage::disk('local')->get($report->file_path));
         }
