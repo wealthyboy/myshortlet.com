@@ -20,7 +20,7 @@
     <tbody>
         @foreach($summary['months'] as $month)
             <tr>
-                <th scope="row">{{ \Carbon\Carbon::createFromFormat('!Y-m', $month['month'])->format('F Y') }}</th>
+                <th scope="row">{{ $month['label'] ?? \Carbon\Carbon::createFromFormat('!Y-m', $month['month'])->format('F Y') }}</th>
                 <td>{{ number_format($month['transactions']) }}</td>
                 <td>{{ $money($month['revenue']) }}</td>
                 <td>{{ $money($month['bill']) }}</td>
@@ -44,7 +44,9 @@
 </table>
 <h4 class="yearly-result {{ $class }}">Facility electricity result · {{ $result }} {{ $money(abs($balance)) }}</h4>
 <p class="yearly-note">
-    @if($summary['uses_owner_reports'] ?? false)
+    @if($summary['saved_owner_reports_only'] ?? false)
+        Includes saved Owner’s Reports whose reporting periods fall within the selected dates.
+    @elseif($summary['uses_owner_reports'] ?? false)
         Figures use saved Owner’s Reports for matching periods and active records for other dates.
     @endif
     Revenue includes vending and estimated billing. Expenses include Eko Power, diesel, maintenance, and miscellaneous costs.

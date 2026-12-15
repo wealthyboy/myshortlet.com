@@ -337,7 +337,12 @@ class PowerStatsController extends Controller
         ]);
         $from = CarbonImmutable::parse($dates['yearly_start_date'], 'Africa/Lagos');
         $through = CarbonImmutable::parse($dates['yearly_end_date'], 'Africa/Lagos');
-        $summary = DB::transaction(fn () => UtilityStats::yearlySummary($through, $from));
+        $summary = UtilityStats::yearlySummary($through, $from);
+        if ($summary['months'] === []) {
+            throw ValidationException::withMessages([
+                'yearly_start_date' => 'No saved Owner’s Reports fall entirely within this date range.',
+            ]);
+        }
         $sameYear = $from->year === $through->year;
         $startsAtYearBeginning = $summary['start'] === $from->startOfYear()->toDateString();
         [$title, $summary['total_label']] = match (true) {
