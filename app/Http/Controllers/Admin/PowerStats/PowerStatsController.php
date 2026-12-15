@@ -70,7 +70,7 @@ class PowerStatsController extends Controller
             'q' => 'nullable|string|max:100',
         ]);
         // Older reports have entry links but no estimated revenue snapshot.
-        $linkedEstimates = $this->linkedEstimates()
+        $linkedEstimates = UtilityReportEntries::linkedEstimates()
             ->whereColumn('power_report_entries.report_id', 'power_saved_reports.id')
             ->selectRaw('SUM(power_estimated_utility_bills.amount)');
         $query = DB::table('power_saved_reports')->select('power_saved_reports.*')
@@ -201,7 +201,7 @@ class PowerStatsController extends Controller
 
             // Freeze the estimate amount displayed for reports saved before
             // estimated billing totals were stored with the PDF.
-            $estimatedBilling = $report->estimated_billing_total ?? $this->linkedEstimates()
+            $estimatedBilling = $report->estimated_billing_total ?? UtilityReportEntries::linkedEstimates()
                 ->where('power_report_entries.report_id', $id)->sum('power_estimated_utility_bills.amount');
             DB::table('power_saved_reports')->where('id', $id)->update([
                 'estimated_billing_total' => $estimatedBilling,
@@ -223,13 +223,6 @@ class PowerStatsController extends Controller
         if (!hash_equals(hash('sha256', $report->file_path), $version)) {
             throw ValidationException::withMessages(['report' => 'This report was updated. Review the latest PDF and try again.']);
         }
-    }
-
-    private function linkedEstimates(): Builder
-    {
-        return DB::table('power_report_entries')
-            ->join('power_estimated_utility_bills', 'power_estimated_utility_bills.id', '=', 'power_report_entries.entry_id')
-            ->where('power_report_entries.kind', 'estimated-electricity-bill');
     }
 
     private function monthlyReport(int $id, bool $lock = false): object

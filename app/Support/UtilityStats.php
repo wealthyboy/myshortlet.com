@@ -86,28 +86,34 @@ class UtilityStats
         $firstMonth = $from->startOfMonth();
         $start = $from->toDateString();
         $end = $through->toDateString();
+        $savedMonths = self::savedOwnerPeriods($start, $end);
         $vending = self::transactions($start, $end)
             ->selectRaw('SUBSTR(token_date, 1, 7) AS month, COUNT(*) AS transactions, SUM(amount) AS vended, SUM(cost) AS cost')
             ->groupBy('month')->get()->keyBy('month');
-        $estimates = self::monthlyAmounts('power_estimated_utility_bills', 'bill_date', 'amount', $start, $end);
-        $bills = self::monthlyAmounts('power_utility_bills', 'bill_date', 'amount', $start, $end);
-        $diesel = self::monthlyAmounts('power_diesel_purchases', 'purchase_date', 'total_cost', $start, $end);
-        $misc = self::monthlyAmounts('power_miscellaneous_expenses', 'expense_date', 'amount', $start, $end);
+        $estimates = self::monthlyAmounts('estimated-electricity-bill', 'power_estimated_utility_bills', 'bill_date', 'amount', $start, $end);
+        $bills = self::monthlyAmounts('electricity-bill', 'power_utility_bills', 'bill_date', 'amount', $start, $end);
+        $diesel = self::monthlyAmounts('diesel', 'power_diesel_purchases', 'purchase_date', 'total_cost', $start, $end);
+        $misc = self::monthlyAmounts('miscellaneous', 'power_miscellaneous_expenses', 'expense_date', 'amount', $start, $end);
 
         $months = [];
         for ($month = $firstMonth; $month <= $through; $month = $month->addMonth()) {
             $key = $month->format('Y-m');
-            $vended = round($vending[$key]->vended ?? 0, 2);
-            $revenue = round($vended + ($estimates[$key] ?? 0), 2);
-            $bill = round($bills[$key] ?? 0, 2);
-            $dieselCost = round($diesel[$key] ?? 0, 2);
-            $miscCost = round($misc[$key] ?? 0, 2);
+            $period = max($start, $month->toDateString()).':'.min($end, $month->endOfMonth()->toDateString());
+            $saved = $savedMonths->get($period);
+            $vended = round($saved->electricity_vended ?? $vending[$key]->vended ?? 0, 2);
+            $estimate = $saved
+                ? ($saved->estimated_billing_total ?? $saved->linked_estimated_billing_total ?? 0)
+                : ($estimates[$key] ?? 0);
+            $revenue = round($vended + $estimate, 2);
+            $bill = round($saved->bill_total ?? $bills[$key] ?? 0, 2);
+            $dieselCost = round($saved->diesel_total ?? $diesel[$key] ?? 0, 2);
+            $miscCost = round($saved->misc_total ?? $misc[$key] ?? 0, 2);
             $expenses = round($bill + $dieselCost + $miscCost, 2);
             $months[] = [
                 'month' => $key,
-                'transactions' => (int) ($vending[$key]->transactions ?? 0),
+                'transactions' => (int) ($saved->transaction_count ?? $vending[$key]->transactions ?? 0),
                 'vended' => $vended,
-                'cost' => round($vending[$key]->cost ?? 0, 2),
+                'cost' => round($saved->electricity_cost ?? $vending[$key]->cost ?? 0, 2),
                 'bill' => $bill,
                 'diesel' => $dieselCost,
                 'misc' => $miscCost,
@@ -122,12 +128,33 @@ class UtilityStats
             $totals[$field] = round(array_sum(array_column($months, $field)), 2);
         }
 
-        return compact('start', 'end', 'months', 'totals');
+        return compact('start', 'end', 'months', 'totals') + ['uses_owner_reports' => true];
     }
 
-    private static function monthlyAmounts(string $table, string $date, string $amount, string $start, string $end): Collection
+    private static function savedOwnerPeriods(string $start, string $end): Collection
     {
+        $linkedEstimates = UtilityReportEntries::linkedEstimates()
+            ->whereColumn('power_report_entries.report_id', 'power_saved_reports.id')
+            ->selectRaw('SUM(power_estimated_utility_bills.amount)');
+
+        // For identical periods on legacy reports, prefer the approved snapshot,
+        // then the most recently generated report.
+        return DB::table('power_saved_reports')->where('scope', 'owner')
+            ->where('start_date', '>=', $start)->where('end_date', '<=', $end)
+            ->select('power_saved_reports.*')->selectSub($linkedEstimates, 'linked_estimated_billing_total')
+            ->orderBy('approved_at')->orderBy('updated_at')->orderBy('id')
+            ->get()->keyBy(fn ($report) => $report->start_date.':'.$report->end_date);
+    }
+
+    private static function monthlyAmounts(string $kind, string $table, string $date, string $amount, string $start, string $end): Collection
+    {
+        // A removed report leaves its entries in history with a null report ID.
         return DB::table($table)->whereBetween($date, [$start, $end])
+            ->whereNotExists(function (Builder $links) use ($kind, $table) {
+                $links->selectRaw('1')->from('power_report_entries')
+                    ->where('scope', 'owner')->where('kind', $kind)
+                    ->whereColumn('entry_id', $table.'.id')->whereNull('report_id');
+            })
             ->selectRaw("SUBSTR({$date}, 1, 7) AS month, SUM({$amount}) AS total")
             ->groupBy('month')->pluck('total', 'month');
     }

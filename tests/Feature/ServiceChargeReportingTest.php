@@ -861,6 +861,52 @@ class ServiceChargeReportingTest extends TestCase
         $this->assertDatabaseCount('power_estimated_utility_bills', 3);
     }
 
+    public function test_yearly_report_reconciles_saved_owner_figures_and_excludes_archived_expenses(): void
+    {
+        $this->prepareElectricityReport();
+        (require database_path('migrations/2026_12_14_000001_add_yearly_summary_to_power_saved_reports.php'))->up();
+        DB::table('power_transactions')->insert([
+            ['source_key' => 'november', 'token_date' => '2025-11-12 08:00:00', 'amount' => 15234000],
+            ['source_key' => 'december', 'token_date' => '2025-12-02 08:00:00', 'amount' => 15503334],
+        ]);
+        DB::table('power_utility_bills')->insert(['bill_date' => '2025-11-30', 'amount' => 9986823]);
+        DB::table('power_estimated_utility_bills')->insert(['bill_date' => '2025-11-12', 'amount' => 3270000]);
+        DB::table('power_miscellaneous_expenses')->insert([
+            'expense_date' => '2025-11-12', 'description' => 'Maintenance', 'amount' => 12245000,
+        ]);
+        $this->post(route('admin.utility-stats.reports.store'), [
+            'scope' => 'owner', 'start_date' => '2025-11-01', 'end_date' => '2025-11-30',
+        ])->assertRedirect();
+        $owner = DB::table('power_saved_reports')->first();
+
+        DB::table('power_utility_bills')->insert(['bill_date' => '2025-11-30', 'amount' => 17719000]);
+        DB::table('power_diesel_purchases')->insert(['purchase_date' => '2025-11-13', 'total_cost' => 13890000]);
+        $archived = DB::table('power_diesel_purchases')->insertGetId(['purchase_date' => '2025-12-01', 'total_cost' => 9000000]);
+        DB::table('power_report_entries')->insert(['scope' => 'owner', 'kind' => 'diesel', 'entry_id' => $archived]);
+        DB::table('power_diesel_purchases')->insert([
+            ['purchase_date' => '2025-12-14', 'total_cost' => 9000000],
+            ['purchase_date' => '2025-12-16', 'total_cost' => 1000000],
+        ]);
+        $created = $this->post(route('admin.utility-stats.yearly.store'), [
+            'yearly_start_date' => '2025-11-01', 'yearly_end_date' => '2025-12-15',
+        ]);
+
+        $report = DB::table('power_saved_reports')->where('scope', 'yearly')->first();
+        $url = route('admin.utility-stats.yearly.show', $report->id);
+        $created->assertRedirect($url);
+        $this->get($url)->assertOk()
+            ->assertSeeInOrder(['November 2025', '₦18,504,000.00', '₦9,986,823.00', '₦0.00', '₦22,231,823.00', '-₦3,727,823.00',
+                'December 2025', '₦15,503,334.00', '₦0.00', '₦9,000,000.00', '₦9,000,000.00', '₦6,503,334.00',
+                'Period total', '₦34,007,334.00', '₦31,231,823.00', '₦2,775,511.00']);
+        $this->assertEquals(9986823, $report->bill_total);
+        $this->assertEquals(9000000, $report->diesel_total);
+        $this->assertDatabaseCount('power_diesel_purchases', 4);
+        Storage::disk('local')->assertExists([$owner->file_path, $report->file_path]);
+        if ($directory = getenv('AVM_TEST_PDF_DIR')) {
+            file_put_contents($directory.'/reconciled-yearly-electricity.pdf', Storage::disk('local')->get($report->file_path));
+        }
+    }
+
     public function test_yearly_reports_accept_prior_years_and_respect_partial_month_boundaries(): void
     {
         $this->prepareElectricityReport();
@@ -1003,8 +1049,8 @@ class ServiceChargeReportingTest extends TestCase
         $this->get($draft)->assertDontSee('New estimate');
         Storage::disk('local')->assertExists('diesel/original.pdf');
         $year = \App\Support\UtilityStats::yearlySummary(CarbonImmutable::parse('2026-12-31'));
-        $this->assertSame(1300.0, $year['totals']['revenue']);
-        $this->assertSame(480.0, $year['totals']['expenses']);
+        $this->assertSame(150.0, $year['totals']['revenue']);
+        $this->assertSame(0.0, $year['totals']['expenses']);
     }
 
     public function test_apartment_monthly_drafts_exclude_their_saved_entries_without_hiding_them_from_the_owner(): void

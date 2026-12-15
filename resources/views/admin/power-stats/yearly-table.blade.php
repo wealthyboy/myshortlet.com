@@ -43,4 +43,9 @@
     </tfoot>
 </table>
 <h4 class="yearly-result {{ $class }}">Facility electricity result · {{ $result }} {{ $money(abs($balance)) }}</h4>
-<p class="yearly-note">Revenue includes electricity vended and estimated electricity billing. Total expenses include Eko Power, diesel, facility maintenance, and miscellaneous costs.</p>
+<p class="yearly-note">
+    @if($summary['uses_owner_reports'] ?? false)
+        Figures use saved Owner’s Reports for matching periods and active records for other dates.
+    @endif
+    Revenue includes vending and estimated billing. Expenses include Eko Power, diesel, maintenance, and miscellaneous costs.
+</p>
