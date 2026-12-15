@@ -35,6 +35,8 @@ class ServiceChargeReportingTest extends TestCase
         (new \CreateServiceChargeTables)->up();
         (require database_path('migrations/2026_12_05_080000_add_balance_to_service_charge_saved_reports.php'))->up();
         (new \CreatePowerSavedReportsTable)->up();
+        (require database_path('migrations/2026_12_15_000003_add_estimated_billing_total_to_power_saved_reports.php'))->up();
+        (require database_path('migrations/2026_12_15_000004_add_approval_to_power_saved_reports.php'))->up();
         (require database_path('migrations/2026_12_02_230000_create_apartment_miscellaneous_expenses_table.php'))->up();
         $this->app->instance(\App\Http\ViewComposer\NavComposer::class, new class {
             public function compose($view) {}
@@ -179,6 +181,81 @@ class ServiceChargeReportingTest extends TestCase
         $pdf = app('dompdf.wrapper')->loadView('admin.power-stats.pdf', $pdfData)->setPaper('a4', 'landscape')->output();
         $this->assertStringStartsWith('%PDF', $pdf);
         if ($directory = getenv('AVM_TEST_PDF_DIR')) file_put_contents($directory.'/electricity.pdf', $pdf);
+    }
+
+    public function test_generated_reports_show_eko_power_diesel_and_refresh_estimated_revenue_on_regeneration(): void
+    {
+        $this->prepareElectricityReport();
+        $range = ['scope' => 'owner', 'start_date' => '2026-11-01', 'end_date' => '2026-11-30'];
+        DB::table('power_transactions')->insert(['source_key' => 'nov-meter', 'token_date' => '2026-11-12 08:00:00', 'amount' => 400]);
+        DB::table('power_estimated_utility_bills')->insert(['bill_date' => '2026-11-12', 'amount' => 40, 'unit' => 'AFLOOR1']);
+        DB::table('power_utility_bills')->insert(['bill_date' => '2026-11-12', 'amount' => 150]);
+        DB::table('power_diesel_purchases')->insert(['purchase_date' => '2026-11-12', 'total_cost' => 200]);
+        DB::table('power_miscellaneous_expenses')->insert(['expense_date' => '2026-11-12', 'amount' => 100, 'description' => 'Maintenance']);
+
+        $this->post(route('admin.utility-stats.reports.store'), $range)->assertRedirect();
+        $report = DB::table('power_saved_reports')->first();
+        $this->assertEquals(40, $report->estimated_billing_total);
+        DB::table('power_saved_reports')->where('id', $report->id)->update(['estimated_billing_total' => null]);
+        DB::table('power_estimated_utility_bills')->insert(['bill_date' => '2026-11-13', 'amount' => 120, 'unit' => 'AFLOOR3']);
+        $list = route('admin.utility-stats.index', ['month' => '2026-11', 'scope' => 'owner']);
+        $this->get($list)->assertOk()
+            ->assertSeeInOrder(['Electricity revenue', 'Eko Power', 'Diesel (₦)', 'Expenses (₦)', 'Balance (₦)', 'Last generated'])
+            ->assertSeeInOrder(['₦440.00', 'Includes ₦40.00 estimated', '₦150.00', '₦200.00', '₦450.00', '₦-10.00'])
+            ->assertSee('ur-money utility-loss', false)->assertSee('Regenerate');
+
+        $this->from($list)->post(route('admin.utility-stats.reports.update', $report->id), [
+            '_method' => 'PATCH', 'version' => hash('sha256', $report->file_path), 'from_report_list' => 1,
+        ])->assertRedirect($list);
+        $updated = DB::table('power_saved_reports')->find($report->id);
+        $this->assertDatabaseCount('power_saved_reports', 1);
+        $this->assertEquals(400, $updated->electricity_vended);
+        $this->assertEquals(160, $updated->estimated_billing_total);
+        $this->assertNotSame($report->file_path, $updated->file_path);
+        $this->get($list)->assertOk()
+            ->assertSeeInOrder(['₦560.00', 'Includes ₦160.00 estimated', '₦150.00', '₦200.00', '₦450.00', '₦110.00'])
+            ->assertSee('ur-money utility-profit', false)->assertDontSee('₦-10.00');
+        $this->get(route('admin.utility-stats.reports.download', $report->id))->assertOk();
+    }
+
+    public function test_approved_monthly_reports_cannot_be_changed_or_deleted_and_keep_their_download(): void
+    {
+        $this->prepareElectricityReport();
+        $range = ['scope' => 'owner', 'start_date' => '2026-11-01', 'end_date' => '2026-11-30'];
+        DB::table('power_transactions')->insert(['source_key' => 'nov-vending', 'token_date' => '2026-11-12 08:00:00', 'amount' => 400]);
+        DB::table('power_estimated_utility_bills')->insert(['bill_date' => '2026-11-12', 'amount' => 40, 'unit' => 'AFLOOR1']);
+        $this->post(route('admin.utility-stats.reports.store'), $range)->assertRedirect();
+        $report = DB::table('power_saved_reports')->first();
+        DB::table('power_saved_reports')->where('id', $report->id)->update(['estimated_billing_total' => null]);
+        $version = hash('sha256', $report->file_path);
+        $originalPdf = Storage::disk('local')->get($report->file_path);
+        $approve = route('admin.utility-stats.reports.approve', $report->id);
+        $edit = route('admin.utility-stats.reports.edit', $report->id);
+        $list = route('admin.utility-stats.index', ['scope' => 'owner']);
+        $this->get($list)->assertOk()->assertSee($approve, false)->assertSee($edit, false);
+        $this->postJson($approve, ['version' => str_repeat('0', 64)])
+            ->assertUnprocessable()->assertJsonValidationErrors('report');
+        $this->from($list)->post($approve, ['version' => $version])->assertRedirect($list)
+            ->assertSessionHas('success', 'Report approved and locked.');
+        $approved = DB::table('power_saved_reports')->find($report->id);
+        $this->assertNotNull($approved->approved_at);
+        $this->assertEquals(1, $approved->approved_by);
+        $this->assertEquals(40, $approved->estimated_billing_total);
+        $this->assertSame($report->updated_at, $approved->updated_at);
+        $this->post($approve, ['version' => $version])->assertRedirect();
+        $this->assertSame($approved->approved_at, DB::table('power_saved_reports')->find($report->id)->approved_at);
+
+        DB::table('power_estimated_utility_bills')->update(['amount' => 999]);
+        $this->get($list)->assertOk()->assertSee('Approved')->assertSee('disabled>Edit</button>', false)
+            ->assertDontSee($edit, false)->assertDontSee('Regenerate</button>', false)
+            ->assertSee('₦440.00')->assertDontSee('₦1,399.00');
+        $this->get($edit)->assertStatus(409);
+        $this->patchJson(route('admin.utility-stats.reports.update', $report->id), ['version' => $version])->assertStatus(409);
+        $this->deleteJson(route('admin.utility-stats.reports.delete', $report->id))->assertStatus(409);
+        $this->postJson(route('admin.utility-stats.reports.store'), $range)->assertUnprocessable()->assertJsonValidationErrors('report');
+        $this->get(route('admin.utility-stats.reports.download', $report->id))->assertOk();
+        $this->assertDatabaseCount('power_saved_reports', 1);
+        $this->assertSame($originalPdf, Storage::disk('local')->get($report->file_path));
     }
 
     public function test_electricity_dashboard_details_follow_the_selected_month_and_count_distinct_apartments(): void

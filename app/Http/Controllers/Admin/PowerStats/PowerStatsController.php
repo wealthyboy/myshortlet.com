@@ -69,7 +69,12 @@ class PowerStatsController extends Controller
             'end_date' => 'nullable|date|after_or_equal:start_date',
             'q' => 'nullable|string|max:100',
         ]);
-        $query = DB::table('power_saved_reports');
+        // Older reports have entry links but no estimated revenue snapshot.
+        $linkedEstimates = $this->linkedEstimates()
+            ->whereColumn('power_report_entries.report_id', 'power_saved_reports.id')
+            ->selectRaw('SUM(power_estimated_utility_bills.amount)');
+        $query = DB::table('power_saved_reports')->select('power_saved_reports.*')
+            ->selectSub($linkedEstimates, 'linked_estimated_billing_total');
         if (!empty($filters['scope'])) $query->where('scope', $filters['scope']);
         if (!empty($filters['unit'])) $query->where('unit', $filters['unit']);
         if (!empty($filters['start_date'])) $query->whereDate('end_date', '>=', $filters['start_date']);
@@ -118,12 +123,16 @@ class PowerStatsController extends Controller
 
     public function editReport(Request $request, int $id)
     {
-        return $this->reportPage($request, $this->monthlyReport($id));
+        $report = $this->monthlyReport($id);
+        $this->ensureReportIsEditable($report);
+
+        return $this->reportPage($request, $report);
     }
 
     public function updateReport(Request $request, int $id)
     {
         $report = $this->monthlyReport($id);
+        $this->ensureReportIsEditable($report);
         $version = $request->validate(['version' => 'required|string|size:64'])['version'];
         $path = 'utility-stats/generated/'.Str::uuid().'.pdf';
         $storedReceipts = [];
@@ -134,9 +143,8 @@ class PowerStatsController extends Controller
                 $unit = $report->scope === 'apartment' ? UtilityStats::normalized($report->unit) : null;
                 $this->lockMonthlyReports($report->scope, $unit);
                 $current = $this->monthlyReport($report->id, true);
-                if (!hash_equals(hash('sha256', $current->file_path), $version)) {
-                    throw ValidationException::withMessages(['report' => 'This report was updated. Review the current entries and submit your changes again.']);
-                }
+                $this->ensureReportIsEditable($current);
+                $this->ensureReportVersion($current, $version);
                 $period = [$current->start_date, $current->end_date, $current->scope, $unit, true, $current->id];
                 $data = $this->reportDataForPeriod(...$period);
                 if ($request->has('kind')) {
@@ -165,8 +173,59 @@ class PowerStatsController extends Controller
 
         $disk->delete($oldPath);
 
-        return redirect()->route('admin.utility-stats.reports.edit', $id)
-            ->with('success', 'Report updated. The regenerated PDF is ready to download.');
+        $redirect = $request->boolean('from_report_list')
+            ? back()
+            : redirect()->route('admin.utility-stats.reports.edit', $id);
+
+        return $redirect->with('success', 'Report updated. The regenerated PDF is ready to download.');
+    }
+
+    public function approveReport(Request $request, int $id)
+    {
+        $version = $request->validate(['version' => 'required|string|size:64'])['version'];
+        $approver = $request->user()->getAuthIdentifier();
+        DB::transaction(function () use ($id, $version, $approver) {
+            $report = $this->monthlyReport($id, true);
+            if ($report->approved_at) {
+                return;
+            }
+
+            $this->ensureReportVersion($report, $version);
+            if (!Storage::disk('local')->exists($report->file_path)) {
+                throw ValidationException::withMessages(['report' => 'Regenerate the missing PDF before approving this report.']);
+            }
+
+            // Freeze the estimate amount displayed for reports saved before
+            // estimated billing totals were stored with the PDF.
+            $estimatedBilling = $report->estimated_billing_total ?? $this->linkedEstimates()
+                ->where('power_report_entries.report_id', $id)->sum('power_estimated_utility_bills.amount');
+            DB::table('power_saved_reports')->where('id', $id)->update([
+                'estimated_billing_total' => $estimatedBilling,
+                'approved_at' => now(),
+                'approved_by' => $approver,
+            ]);
+        }, 3);
+
+        return back()->with('success', 'Report approved and locked.');
+    }
+
+    private function ensureReportIsEditable(object $report): void
+    {
+        abort_if($report->approved_at, 409, 'This report is approved and locked.');
+    }
+
+    private function ensureReportVersion(object $report, string $version): void
+    {
+        if (!hash_equals(hash('sha256', $report->file_path), $version)) {
+            throw ValidationException::withMessages(['report' => 'This report was updated. Review the latest PDF and try again.']);
+        }
+    }
+
+    private function linkedEstimates(): Builder
+    {
+        return DB::table('power_report_entries')
+            ->join('power_estimated_utility_bills', 'power_estimated_utility_bills.id', '=', 'power_report_entries.entry_id')
+            ->where('power_report_entries.kind', 'estimated-electricity-bill');
     }
 
     private function monthlyReport(int $id, bool $lock = false): object
@@ -189,6 +248,7 @@ class PowerStatsController extends Controller
         return [
             'transaction_count' => $data['rows']->count(),
             'electricity_vended' => $data['rows']->sum('amount'),
+            'estimated_billing_total' => $data['estimatedBillRows']->sum('amount'),
             'electricity_cost' => $data['rows']->sum('cost'),
             'diesel_total' => $data['dieselRows']->sum('total_cost'),
             'misc_total' => $data['miscRows']->sum('amount'),
@@ -338,6 +398,7 @@ class PowerStatsController extends Controller
         $path = DB::transaction(function () use ($id) {
             $report = DB::table('power_saved_reports')->lockForUpdate()->find($id);
             abort_unless($report, 404);
+            $this->ensureReportIsEditable($report);
             DB::table('power_saved_reports')->where('id', $id)->delete();
 
             return $report->file_path;

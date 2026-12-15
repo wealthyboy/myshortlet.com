@@ -11,6 +11,7 @@
 .ur-monthly-card h5{font-size:15px;font-weight:600;color:#4c5868;margin:0 0 9px}
 .ur-monthly-card strong{font-size:clamp(22px,2vw,30px);line-height:1.2;overflow-wrap:anywhere;margin-bottom:14px}
 .ur-monthly-card a{margin-top:auto;margin-bottom:0}
+.ur-index .ur-report-table .ur-actions{flex-wrap:wrap;min-width:180px}
 @media(max-width:740px){.ur-monthly-cards{grid-template-columns:1fr}}
 </style>
 <div class="container-fluid ur-index">
@@ -75,7 +76,7 @@
  <div class="ur-panel">
   <h4 style="font-weight:700;margin-top:0">Generated Reports</h4>
   <div class="ur-scroll" role="region" aria-label="Generated reports table, scroll horizontally to see all columns" tabindex="0"><table class="table table-striped ur-report-table">
-   <thead><tr><th>Report</th><th>Reporting period</th><th>Transactions</th><th>Electricity vended</th><th>Expenses (₦)</th><th>Balance (₦)</th><th>Generated</th><th>Actions</th></tr></thead>
+   <thead><tr><th>Report</th><th>Reporting period</th><th>Transactions</th><th>Electricity revenue (₦)</th><th>Eko Power (₦)</th><th>Diesel (₦)</th><th>Expenses (₦)</th><th>Balance (₦)</th><th>Last generated</th><th>Actions</th></tr></thead>
    <tbody>
     @forelse($reports as $report)
      <tr><td>
@@ -89,27 +90,56 @@
      <td class="ur-period">{{ \App\Support\AdminDate::range($report->start_date, $report->end_date) }}</td><td>{{number_format($report->transaction_count)}}</td>
      @php
         $yearlyTotals = $report->scope === 'yearly' ? json_decode($report->yearly_summary, true)['totals'] : null;
-        $expenses = round(($report->diesel_total ?? 0) + ($report->misc_total ?? 0) + ($report->bill_total ?? 0), 2);
-        $balance = $yearlyTotals['balance'] ?? round($report->electricity_vended - $expenses, 2);
+        $ekoPower = $report->bill_total ?? 0;
+        $dieselCost = $report->diesel_total ?? 0;
+        $expenses = round($ekoPower + $dieselCost + ($report->misc_total ?? 0), 2);
+        $estimate = $yearlyTotals
+            ? round($yearlyTotals['revenue'] - $report->electricity_vended, 2)
+            : ($report->estimated_billing_total ?? $report->linked_estimated_billing_total ?? 0);
+        $revenue = $yearlyTotals['revenue'] ?? round($report->electricity_vended + $estimate, 2);
+        $balance = round($revenue - $expenses, 2);
      @endphp
      <td class="ur-money">
-       ₦{{ number_format($report->electricity_vended, 2) }}
-       @if($yearlyTotals)
-         <div class="ur-muted">Total revenue ₦{{ number_format($yearlyTotals['revenue'], 2) }}</div>
+       ₦{{ number_format($revenue, 2) }}
+       @if($estimate != 0)
+         <div class="ur-muted">Includes ₦{{ number_format($estimate, 2) }} estimated</div>
        @endif
      </td>
+     <td class="ur-money">₦{{ number_format($ekoPower, 2) }}</td>
+     <td class="ur-money">₦{{ number_format($dieselCost, 2) }}</td>
      <td class="ur-money">₦{{number_format($expenses, 2)}}</td>
      <td class="ur-money {{ \App\Support\UtilityStats::balanceClass($balance) }}">₦{{number_format($balance, 2)}}</td>
-     <td>{{ \App\Support\AdminDate::timestamp($report->created_at) }}</td>
+     <td>{{ \App\Support\AdminDate::timestamp($report->updated_at ?? $report->created_at) }}</td>
      <td><div class="ur-actions">
       @if($report->scope !== 'yearly')
+       @if($report->approved_at)
+        <button type="button" class="btn btn-sm btn-default" disabled>Edit</button>
+        <span class="utility-profit" title="Approved {{ \App\Support\AdminDate::timestamp($report->approved_at) }}">Approved</span>
+       @else
+       @php($version = hash('sha256', $report->file_path))
        <a class="btn btn-sm btn-default" href="{{ route('admin.utility-stats.reports.edit', $report->id) }}">Edit</a>
+       <form method="POST" action="{{ route('admin.utility-stats.reports.update', $report->id) }}"
+             onsubmit="const button = this.querySelector('button'); if (button.disabled) return false; button.disabled = true; button.textContent = 'Regenerating…';">
+        @csrf @method('PATCH')
+        <input type="hidden" name="version" value="{{ $version }}">
+        <input type="hidden" name="from_report_list" value="1">
+        <button type="submit" class="btn btn-sm btn-primary">Regenerate</button>
+       </form>
+       <form method="POST" action="{{ route('admin.utility-stats.reports.approve', $report->id) }}"
+             onsubmit="return confirm('Approve this report and lock its PDF and totals?');">
+        @csrf
+        <input type="hidden" name="version" value="{{ $version }}">
+        <button type="submit" class="btn btn-sm btn-success">Approve</button>
+       </form>
+       @endif
       @endif
       <a class="btn btn-sm btn-info" href="{{route('admin.utility-stats.reports.download',$report->id)}}">Download PDF</a>
+      @unless($report->approved_at)
       <form method="POST" action="{{route('admin.utility-stats.reports.delete',$report->id)}}" data-confirm="Permanently delete this saved PDF? The source records and receipts will still be available in expense history." onsubmit="return confirm(this.dataset.confirm);">@csrf @method('DELETE')<button type="submit" class="btn btn-sm btn-danger">Delete</button></form>
+      @endunless
      </div></td></tr>
     @empty
-     <tr><td colspan="8" class="text-center ur-muted" style="padding:30px">No reports found. Select <strong>Create Report</strong> to generate and save your first PDF.</td></tr>
+     <tr><td colspan="10" class="text-center ur-muted" style="padding:30px">No reports found. Select <strong>Create Report</strong> to generate and save your first PDF.</td></tr>
     @endforelse
    </tbody>
   </table></div>
