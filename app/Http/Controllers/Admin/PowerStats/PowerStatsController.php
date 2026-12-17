@@ -692,18 +692,33 @@ class PowerStatsController extends Controller
         ]);
         $stored = [];
         try {
-            DB::transaction(function () use ($data, $kind, $id, &$stored) {
+            $expense = DB::transaction(function () use ($data, $kind, $id, &$stored) {
                 $expense = $this->expenses($kind)->lockForUpdate()->find($id);
                 abort_unless($expense, 404);
                 $fields = UtilityExpenseReceipts::store($data['receipts'], $stored, UtilityExpenseReceipts::forExpense($expense));
                 $this->expenses($kind)->where('id', $id)->update($fields + ['updated_at' => now()]);
+
+                return (object) ($fields + (array) $expense);
             });
         } catch (\Throwable $error) {
             Storage::disk('local')->delete($stored);
             throw $error;
         }
 
-        return back()->with('success', 'Receipts attached.');
+        $message = 'Receipts attached.';
+        if ($request->expectsJson()) {
+            return response()->json([
+                'message' => $message,
+                'receipts_html' => view('admin.power-stats.expense-receipts', [
+                    'kind' => $kind,
+                    'expense' => $expense,
+                    'parameters' => ['kind' => $kind, 'id' => $id],
+                    'receipts' => UtilityExpenseReceipts::links($kind, $expense),
+                ])->render(),
+            ]);
+        }
+
+        return back(303, [], route('admin.utility-stats.create', [], false))->with('success', $message);
     }
 
     public function receipt(Request $request, int $id)

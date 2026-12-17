@@ -417,6 +417,40 @@ class ServiceChargeReportingTest extends TestCase
         $this->getJson($saved->json('purchase.receipt_url'))->assertNotFound();
     }
 
+    public function test_attaching_receipts_to_an_existing_estimate_returns_updated_previews_in_place(): void
+    {
+        $this->prepareElectricityReport();
+        $estimate = DB::table('power_estimated_utility_bills')->insertGetId([
+            'bill_date' => '2026-11-30', 'amount' => 1770000, 'description' => 'November estimate', 'unit' => 'DM1',
+        ]);
+        $parameters = ['kind' => 'estimated-electricity-bill', 'id' => $estimate];
+        $attach = route('admin.utility-stats.expenses.attach', $parameters, false);
+        $reportPage = route('admin.utility-stats.create', ['month' => '2026-11']);
+        $this->get($reportPage)->assertOk()
+            ->assertSee('method="POST" enctype="multipart/form-data" action="'.$attach.'"', false);
+
+        $headers = ['Accept' => 'application/json', 'X-Requested-With' => 'XMLHttpRequest'];
+        $this->post($attach, ['receipts' => [UploadedFile::fake()->create('invalid.txt')]], $headers)
+            ->assertUnprocessable()->assertJsonValidationErrors('receipts.0');
+        $this->assertSame([], Storage::disk('local')->files('utility-stats/expense-receipts'));
+
+        $image = UploadedFile::fake()->image('estimate.png', 128, 128);
+        $pdf = UploadedFile::fake()->createWithContent('estimate.pdf', "%PDF-1.4\n%%EOF\n");
+        $response = $this->post($attach, ['receipts' => [$image, $pdf]], $headers)
+            ->assertOk()->assertJsonPath('message', 'Receipts attached.');
+        $html = $response->json('receipts_html');
+        $this->assertStringContainsString('data-us-preview-image="estimate.png"', $html);
+        $this->assertStringContainsString('estimate.pdf', $html);
+        $this->assertStringContainsString('action="'.$attach.'"', $html);
+
+        $this->get(route('admin.utility-stats.expenses.receipt', $parameters + ['preview' => 1]))
+            ->assertOk()->assertHeader('Content-Type', 'image/png');
+        $this->get(route('admin.utility-stats.expenses.receipt', $parameters + ['attachment' => 1, 'preview' => 1]))
+            ->assertOk()->assertHeader('Content-Type', 'application/pdf');
+        $this->get($reportPage)->assertOk()->assertSee('estimate.png')->assertSee('estimate.pdf');
+        $this->assertDatabaseHas('power_estimated_utility_bills', ['id' => $estimate, 'amount' => 1770000]);
+    }
+
     public function test_utility_expenses_accept_receipts_and_delete_only_the_selected_entry(): void
     {
         $this->prepareElectricityReport();

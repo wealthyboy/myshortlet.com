@@ -196,20 +196,78 @@
         }
     }
 
+    async function attachReceipts(form, button) {
+        const entry = form.closest('[data-us-receipt-entry]');
+        const status = entry.querySelector('[data-us-receipt-upload-status]');
+        const input = form.querySelector('.us-receipt-input');
+        const picker = input.closest('[data-us-receipt-picker]');
+        const clear = picker.querySelector('[data-us-receipt-clear]');
+        const body = new FormData(form);
+        const buttonLabel = button.textContent;
+        mutationPending = true;
+        input.disabled = clear.disabled = button.disabled = true;
+        button.textContent = 'Attaching…';
+        status.hidden = false;
+        status.classList.remove('text-danger', 'text-success');
+        status.textContent = 'Uploading receipts…';
+
+        try {
+            const response = await fetch(form.action, {
+                method: 'POST',
+                body,
+                headers: {Accept: 'application/json', 'X-Requested-With': 'XMLHttpRequest'},
+                redirect: 'error',
+            });
+            if (response.status === 413) {
+                throw new Error('The server rejected the upload size. Try attaching smaller files.');
+            }
+            if (response.status === 419) {
+                throw new Error('Your session expired. Reload the report before attaching receipts.');
+            }
+            const json = (response.headers.get('content-type') || '').includes('application/json');
+            const data = json ? await response.json() : null;
+            if (!response.ok || typeof data?.receipts_html !== 'string') {
+                throw new Error(data?.errors ? Object.values(data.errors).flat().join(' ') : data?.message);
+            }
+
+            clearReceiptUrls(input);
+            entry.querySelector('[data-us-saved-receipts]').innerHTML = data.receipts_html;
+            status.classList.add('text-success');
+            status.textContent = data.message;
+            status.focus({preventScroll: true});
+        } catch (error) {
+            status.classList.add('text-danger');
+            status.textContent = error instanceof TypeError || !error.message
+                ? 'Could not confirm the upload. Reload the report and check for the receipt before trying again.'
+                : error.message;
+        } finally {
+            input.disabled = clear.disabled = button.disabled = false;
+            button.textContent = buttonLabel;
+            mutationPending = false;
+        }
+    }
+
     page.addEventListener('submit', async event => {
         const form = event.target;
         const removing = form.matches('[data-us-delete]');
         const ajaxSave = form.matches('[data-us-save-expense]');
-        if (!removing && !ajaxSave && !form.matches('[data-us-once]')) return;
+        const attaching = form.matches('[data-us-attach-receipts]');
+        if (!removing && !ajaxSave && !attaching && !form.matches('[data-us-once]')) return;
 
         if (mutationPending || form.dataset.submitted) {
             event.preventDefault();
             return;
         }
 
+        const button = event.submitter || form.querySelector('button[type="submit"]');
+        if (attaching) {
+            event.preventDefault();
+            await attachReceipts(form, button);
+            return;
+        }
+
         const section = form.closest('[data-us-expense-section]');
         const name = section?.dataset.expenseName;
-        const button = event.submitter || form.querySelector('button[type="submit"]');
 
         if (removing && !window.confirm('Delete this ' + name + ' and its receipts?')) {
             event.preventDefault();
