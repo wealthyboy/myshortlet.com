@@ -355,7 +355,7 @@ class PowerStatsController extends Controller
             !$sameYear => [$from->year.' to '.$through->year.' Electricity Summary', 'Period total'],
             !$startsAtYearBeginning => [$through->year.' Electricity Summary', 'Period total'],
             $summary['end'] === $through->endOfYear()->toDateString() => [$through->year.' Annual Electricity Report', 'Annual total'],
-            default => [$through->year.' Year-to-Date Electricity Report', 'Year-to-date total'],
+            default => [$through->year.' Year-to-Date Electricity Report Summary', 'Year-to-date total'],
         };
         $pdf = app('dompdf.wrapper')->loadView('admin.power-stats.yearly-pdf', compact('title', 'summary'))
             ->setPaper('a4', 'landscape')->output();

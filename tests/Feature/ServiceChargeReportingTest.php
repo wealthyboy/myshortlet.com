@@ -870,6 +870,7 @@ class ServiceChargeReportingTest extends TestCase
         $url = route('admin.utility-stats.yearly.show', $report->id);
         $created->assertRedirect($url);
         $this->assertSame('yearly', $report->scope);
+        $this->assertSame('2026 Year-to-Date Electricity Report Summary', $report->title);
         $summary = json_decode($report->yearly_summary, true, 512, JSON_THROW_ON_ERROR);
         $this->assertSame('2026-01-01', $summary['start']);
         $this->assertSame('2026-12-14', $summary['end']);
@@ -895,7 +896,7 @@ class ServiceChargeReportingTest extends TestCase
             ->assertSeeInOrder(['January 2026', 'February 2026', 'Year-to-date total', 'Loss ₦80.47'])
             ->assertDontSee('<th scope="row">December 2026</th>', false);
         $this->get(route('admin.utility-stats.index', ['scope' => 'yearly']))->assertOk()
-            ->assertSee('2026 Year-to-Date Electricity Report')->assertSee('-80.47');
+            ->assertSee('2026 Year-to-Date Electricity Report Summary')->assertSee('-80.47');
         $this->get(route('admin.utility-stats.reports.download', $report->id))
             ->assertDownload('utility-stats-yearly-2026-01-01-to-2026-12-14-'.$report->id.'.pdf');
         $pdf = Storage::disk('local')->get($report->file_path);
