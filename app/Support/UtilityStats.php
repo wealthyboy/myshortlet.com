@@ -63,7 +63,11 @@ class UtilityStats
 
     public static function formatReading($value): string
     {
-        return $value === null ? '—' : rtrim(rtrim(number_format($value, 4), '0'), '.');
+        if ($value === null) {
+            return '—';
+        }
+
+        return is_numeric($value) ? rtrim(rtrim(number_format($value, 4), '0'), '.') : (string) $value;
     }
 
     public static function balanceClass(float $amount): string
@@ -101,6 +105,7 @@ class UtilityStats
                 'month' => $periodStart->format('Y-m'),
                 'label' => $isFullMonth ? $periodStart->format('F Y') : AdminDate::range($saved->start_date, $saved->end_date),
                 'transactions' => (int) $saved->transaction_count,
+                'tariff_range' => self::savedTariffRange($saved),
                 'vended' => $vended,
                 'cost' => round($saved->electricity_cost, 2),
                 'bill' => $bill,
@@ -118,6 +123,24 @@ class UtilityStats
         }
 
         return compact('start', 'end', 'months', 'totals') + ['saved_owner_reports_only' => true];
+    }
+
+    private static function savedTariffRange(object $report): array
+    {
+        if ($report->vending_tariff_range !== null) {
+            return json_decode($report->vending_tariff_range, true, 512, JSON_THROW_ON_ERROR);
+        }
+
+        if (!$report->transaction_count) {
+            return ['min' => null, 'max' => null];
+        }
+
+        // Older monthly reports kept these readings in the PDF without a tariff snapshot.
+        $rates = self::transactions($report->start_date, $report->end_date)
+            ->selectRaw('MIN(tariff) AS min_rate, MAX(tariff) AS max_rate')
+            ->first();
+
+        return ['min' => $rates->min_rate, 'max' => $rates->max_rate];
     }
 
     private static function savedOwnerPeriods(string $start, string $end): Collection

@@ -46,7 +46,7 @@ $otherTotal = $miscRows->filter(fn($m) => !in_array(($m->category ?? 'other'), [
 <tr><th>Electricity Revenue</th><td>₦{{ number_format($electricityRevenue,2) }}</td></tr>
 <tr class="subtotal"><td>Balance (revenue − expenditure)</td><td class="{{ \App\Support\UtilityStats::balanceClass($balance) }}">{{ round($balance,2) < 0 ? '−' : '' }}₦{{ number_format(abs($balance),2) }}</td></tr>
 </tbody></table>
-<p>Electricity vended via myxtate: ₦{{ number_format($vended,2) }} | Total purchased: {{ number_format($kwhTotal,2) }} kWh | Transactions: {{ $rows->count() }}</p>
+<p>Electricity vended via myxtate: ₦{{ number_format($vended,2) }} | Total purchased: {{ \App\Support\UtilityStats::formatReading($kwhTotal) }} kWh | Transactions: {{ $rows->count() }}</p>
 <p>Electricity bills, diesel and miscellaneous expenses are counted once. Missing entries within the selected date range appear as ₦0.00.</p>
 </div>
 @includeWhen(!empty($monthsWithoutVending), 'admin.power-stats.pdf-apartments-without-vending')
@@ -54,7 +54,7 @@ $otherTotal = $miscRows->filter(fn($m) => !in_array(($m->category ?? 'other'), [
 <table class="owner-summary"><tbody>
 <tr><th>Electricity Revenue</th><td>₦{{ number_format($electricityRevenue,2) }}</td></tr>
 <tr><th>Electricity vended via myxtate</th><td>₦{{ number_format($vended,2) }}</td></tr>
-<tr><th>Total electricity purchased</th><td>{{ number_format($kwhTotal,2) }} kWh</td></tr>
+<tr><th>Total electricity purchased</th><td>{{ \App\Support\UtilityStats::formatReading($kwhTotal) }} kWh</td></tr>
 <tr><th>Transactions</th><td>{{ $rows->count() }}</td></tr>
 </tbody></table>
 <p>Apartment reports exclude electricity bills, diesel and other owner expenses.</p>
@@ -95,8 +95,8 @@ $otherTotal = $miscRows->filter(fn($m) => !in_array(($m->category ?? 'other'), [
 <h2>{{ $name }} — {{ $items->count() }} transactions</h2>
 @endif
 <table><thead><tr><th>Account</th><th>Meter</th><th>Amount (₦)</th><th>Cost (₦)</th><th>Date</th><th>Tariff</th><th>kWh</th><th>Payment ref</th><th>Token</th></tr></thead><tbody>
-@foreach($items as $r)<tr><td>{{ $r->account }}</td><td>{{ $r->meter_number }}</td><td>₦{{ number_format($r->amount,2) }}</td><td>₦{{ number_format($r->cost,2) }}</td><td>{{ \App\Support\AdminDate::timestamp($r->token_date) }}</td><td>{{ $r->tariff }}</td><td>{{ $r->kwh }}</td><td>{{ $r->payment_ref }}</td><td>{{ $r->token }}</td></tr>@endforeach
-<tr class="subtotal"><td colspan="2">Subtotal</td><td>₦{{ number_format($items->sum('amount'),2) }}</td><td>₦{{ number_format($items->sum('cost'),2) }}</td><td colspan="5">{{ number_format($items->sum('kwh'),2) }} kWh</td></tr></tbody></table>
+@foreach($items as $r)<tr><td>{{ $r->account }}</td><td>{{ $r->meter_number }}</td><td>₦{{ number_format($r->amount,2) }}</td><td>₦{{ number_format($r->cost,2) }}</td><td>{{ \App\Support\AdminDate::timestamp($r->token_date) }}</td><td>{{ \App\Support\UtilityStats::formatReading($r->tariff) }}</td><td>{{ \App\Support\UtilityStats::formatReading($r->kwh) }}</td><td>{{ $r->payment_ref }}</td><td>{{ $r->token }}</td></tr>@endforeach
+<tr class="subtotal"><td colspan="2">Subtotal</td><td>₦{{ number_format($items->sum('amount'),2) }}</td><td>₦{{ number_format($items->sum('cost'),2) }}</td><td colspan="5">{{ \App\Support\UtilityStats::formatReading($items->sum('kwh')) }} kWh</td></tr></tbody></table>
 @endforeach
 <h2>Facility Expense</h2>
 @if($scope === 'apartment')

@@ -37,6 +37,7 @@ class ServiceChargeReportingTest extends TestCase
         (new \CreatePowerSavedReportsTable)->up();
         (require database_path('migrations/2026_12_15_000003_add_estimated_billing_total_to_power_saved_reports.php'))->up();
         (require database_path('migrations/2026_12_15_000004_add_approval_to_power_saved_reports.php'))->up();
+        (require database_path('migrations/2026_12_17_000001_add_vending_tariff_range_to_power_saved_reports.php'))->up();
         (require database_path('migrations/2026_12_02_230000_create_apartment_miscellaneous_expenses_table.php'))->up();
         $this->app->instance(\App\Http\ViewComposer\NavComposer::class, new class {
             public function compose($view) {}
@@ -163,8 +164,8 @@ class ServiceChargeReportingTest extends TestCase
 
         $pdfData = [
             'start' => '2026-03-01', 'end' => '2026-03-31', 'scope' => 'owner', 'unit' => null,
-            'rows' => collect([(object) ['amount' => 400, 'cost' => 375, 'kwh' => 26, 'external_label' => 'AFLOOR1', 'account' => 'AFLOOR1',
-                'meter_number' => '001', 'token_date' => '2026-03-06', 'tariff' => 'Residential', 'payment_ref' => 'Sample', 'token' => '1234']]),
+            'rows' => collect([(object) ['amount' => 400, 'cost' => 375, 'kwh' => '80.6000', 'external_label' => 'AFLOOR1', 'account' => 'AFLOOR1',
+                'meter_number' => '001', 'token_date' => '2026-03-06', 'tariff' => '585.0000', 'payment_ref' => 'Sample', 'token' => '1234']]),
             'dieselRows' => collect([(object) [
                 'purchase_date' => '2026-03-06', 'litres' => 34, 'total_cost' => 560, 'supplier' => 'Sample supplier',
                 'notes' => 'Sample diesel delivery', 'receipt_name' => 'private-receipt-fixture.jpeg',
@@ -174,6 +175,10 @@ class ServiceChargeReportingTest extends TestCase
         $html = view('admin.power-stats.pdf', $pdfData)->render();
         $this->assertStringContainsString('<h2>Diesel purchases</h2>', $html);
         $this->assertStringContainsString('Sample diesel delivery', $html);
+        $this->assertStringContainsString('<td>585</td><td>80.6</td>', $html);
+        $this->assertStringContainsString('Total purchased: 80.6 kWh', $html);
+        $this->assertStringNotContainsString('585.0000', $html);
+        $this->assertStringNotContainsString('80.6000', $html);
         $this->assertStringContainsString('6th March 2026', $html);
         $this->assertStringContainsString('<th>Diesel supply</th><td>₦560.00</td>', $html);
         $this->assertStringContainsString('class="utility-loss">−₦160.00', $html);
@@ -823,10 +828,10 @@ class ServiceChargeReportingTest extends TestCase
         $this->prepareElectricityReport();
         (require database_path('migrations/2026_12_14_000001_add_yearly_summary_to_power_saved_reports.php'))->up();
         DB::table('power_transactions')->insert([
-            ['source_key' => 'old', 'token_date' => '2025-12-31 23:59:59', 'amount' => 999, 'account' => 'AFLOOR1'],
-            ['source_key' => 'jan', 'token_date' => '2026-01-01 00:00:00', 'amount' => 100, 'account' => 'AFLOOR1'],
-            ['source_key' => 'today', 'token_date' => '2026-12-14 00:00:00', 'amount' => 55.75, 'account' => 'BOUTIQUE'],
-            ['source_key' => 'future', 'token_date' => '2026-12-15 00:00:00', 'amount' => 999, 'account' => 'RESTAURANT'],
+            ['source_key' => 'old', 'token_date' => '2025-12-31 23:59:59', 'amount' => 999, 'account' => 'AFLOOR1', 'tariff' => 500],
+            ['source_key' => 'jan', 'token_date' => '2026-01-01 00:00:00', 'amount' => 100, 'account' => 'AFLOOR1', 'tariff' => 585],
+            ['source_key' => 'today', 'token_date' => '2026-12-14 00:00:00', 'amount' => 55.75, 'account' => 'BOUTIQUE', 'tariff' => 600],
+            ['source_key' => 'future', 'token_date' => '2026-12-15 00:00:00', 'amount' => 999, 'account' => 'RESTAURANT', 'tariff' => 600],
         ]);
         DB::table('power_utility_bills')->insert(['bill_date' => '2026-01-01', 'amount' => 30.22]);
         DB::table('power_diesel_purchases')->insert(['purchase_date' => '2026-02-15', 'total_cost' => 175.80]);
@@ -855,6 +860,7 @@ class ServiceChargeReportingTest extends TestCase
                 ->assertOk()->assertSee('Generate Yearly Report')
                 ->assertSee('name="yearly_start_date" value="2026-01-01"', false)
                 ->assertSee('name="yearly_end_date" value="2026-12-14"', false);
+            DB::table('power_transactions')->where('source_key', 'jan')->update(['tariff' => 620]);
             $created = $this->post(route('admin.utility-stats.yearly.store'), ['month' => '2025-10']);
         } finally {
             CarbonImmutable::setTestNow();
@@ -868,6 +874,8 @@ class ServiceChargeReportingTest extends TestCase
         $this->assertSame('2026-01-01', $summary['start']);
         $this->assertSame('2026-12-14', $summary['end']);
         $this->assertSame(['2026-01', '2026-02'], array_column($summary['months'], 'month'));
+        $this->assertEquals(['min' => 585, 'max' => 585], $summary['months'][0]['tariff_range']);
+        $this->assertSame(['min' => null, 'max' => null], $summary['months'][1]['tariff_range']);
         $this->assertSame(95.33, $summary['months'][0]['balance']);
         $this->assertSame(-175.8, $summary['months'][1]['balance']);
         $this->assertSame(1, $summary['totals']['transactions']);
@@ -877,8 +885,8 @@ class ServiceChargeReportingTest extends TestCase
 
         DB::table('power_transactions')->where('source_key', 'jan')->update(['amount' => 2000]);
         $this->get($url)->assertOk()->assertSee('1st January 2026 - 14th December 2026')
-            ->assertSeeInOrder(['Revenue', 'Eko Power', 'Diesel', 'Total expenses', 'Balance'])
-            ->assertSeeInOrder(['January 2026', '₦125.55', '₦30.22', '₦0.00', '₦30.22', '₦95.33'])
+            ->assertSeeInOrder(['Tariff (₦/kWh)', 'Revenue', 'Eko Power', 'Diesel', 'Total expenses', 'Balance'])
+            ->assertSeeInOrder(['January 2026', '585', '₦125.55', '₦30.22', '₦0.00', '₦30.22', '₦95.33'])
             ->assertSeeInOrder(['February 2026', '₦0.00', '₦0.00', '₦175.80', '₦175.80', '-₦175.80'])
             ->assertSee('class="utility-profit">₦95.33', false)
             ->assertSee('class="utility-loss">-₦175.80', false)
@@ -968,10 +976,11 @@ class ServiceChargeReportingTest extends TestCase
         $this->prepareElectricityReport();
         (require database_path('migrations/2026_12_14_000001_add_yearly_summary_to_power_saved_reports.php'))->up();
         DB::table('power_transactions')->insert([
-            ['source_key' => 'before-range', 'token_date' => '2024-12-19 23:59:59', 'amount' => 999],
-            ['source_key' => 'start-day', 'token_date' => '2024-12-20 00:00:00', 'amount' => 100],
-            ['source_key' => 'end-day', 'token_date' => '2025-02-10 23:59:59', 'amount' => 300],
-            ['source_key' => 'after-range', 'token_date' => '2025-02-11 00:00:00', 'amount' => 999],
+            ['source_key' => 'before-range', 'token_date' => '2024-12-19 23:59:59', 'amount' => 999, 'tariff' => 900],
+            ['source_key' => 'start-day', 'token_date' => '2024-12-20 00:00:00', 'amount' => 100, 'tariff' => 560.5],
+            ['source_key' => 'second-rate', 'token_date' => '2024-12-31 23:59:59', 'amount' => 0, 'tariff' => 585],
+            ['source_key' => 'end-day', 'token_date' => '2025-02-10 23:59:59', 'amount' => 300, 'tariff' => 575.125],
+            ['source_key' => 'after-range', 'token_date' => '2025-02-11 00:00:00', 'amount' => 999, 'tariff' => 950],
         ]);
         DB::table('power_estimated_utility_bills')->insert(['bill_date' => '2024-12-21', 'amount' => 40]);
         DB::table('power_utility_bills')->insert(['bill_date' => '2024-12-20', 'amount' => 180]);
@@ -991,6 +1000,7 @@ class ServiceChargeReportingTest extends TestCase
             $this->post($ownerStore, ['scope' => 'owner', 'start_date' => '2024-12-20', 'end_date' => '2024-12-31'])->assertRedirect();
             $this->post($ownerStore, ['scope' => 'owner', 'start_date' => '2025-02-01', 'end_date' => '2025-02-10'])->assertRedirect();
             $this->post($ownerStore, ['scope' => 'owner', 'start_date' => '2025-01-01', 'end_date' => '2025-01-31'])->assertRedirect();
+            DB::table('power_saved_reports')->where('start_date', '2024-12-20')->update(['vending_tariff_range' => null]);
             $this->postJson($store, ['yearly_start_date' => '2025-02-01', 'yearly_end_date' => '2025-02-09'])
                 ->assertUnprocessable()->assertJsonValidationErrors('yearly_start_date');
             $created = $this->post($store, ['yearly_start_date' => '2024-12-20', 'yearly_end_date' => '2025-02-10']);
@@ -1001,12 +1011,15 @@ class ServiceChargeReportingTest extends TestCase
             $this->assertSame('2025-02-10', $report->end_date);
             $summary = json_decode($report->yearly_summary, true, 512, JSON_THROW_ON_ERROR);
             $this->assertSame(['2024-12', '2025-01', '2025-02'], array_column($summary['months'], 'month'));
-            $this->assertSame(2, $summary['totals']['transactions']);
+            $this->assertEquals(['min' => 560.5, 'max' => 585], $summary['months'][0]['tariff_range']);
+            $this->assertEquals(['min' => 575.125, 'max' => 575.125], $summary['months'][2]['tariff_range']);
+            $this->assertSame(3, $summary['totals']['transactions']);
             $this->assertEquals(440, $summary['totals']['revenue']);
             $this->assertEquals(280, $summary['totals']['expenses']);
             $this->assertEquals(160, $summary['totals']['balance']);
             $this->get($url)->assertOk()
-                ->assertSeeInOrder(['2024 to 2025 Electricity Summary', '20th - 31st December 2024', 'January 2025', '1st - 10th February 2025', 'Period total', 'Profit ₦160.00'])
+                ->assertSeeInOrder(['2024 to 2025 Electricity Summary', '20th - 31st December 2024', '560.5', '– 585',
+                    'January 2025', '1st - 10th February 2025', '575.125', 'Period total', 'Profit ₦160.00'])
                 ->assertSee('class="utility-loss">-₦40.00', false)
                 ->assertSee('class="utility-profit">₦200.00', false)
                 ->assertSee('class="yearly-result utility-profit"', false);

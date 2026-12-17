@@ -242,7 +242,7 @@ class PowerStatsController extends Controller
 
     private function monthlyTotals(array $data): array
     {
-        return [
+        $totals = [
             'transaction_count' => $data['rows']->count(),
             'electricity_vended' => $data['rows']->sum('amount'),
             'estimated_billing_total' => $data['estimatedBillRows']->sum('amount'),
@@ -251,6 +251,12 @@ class PowerStatsController extends Controller
             'misc_total' => $data['miscRows']->sum('amount'),
             'bill_total' => $data['billRows']->sum('amount'),
         ];
+        if ($data['scope'] === 'owner') {
+            $rates = $data['rows']->pluck('tariff');
+            $totals['vending_tariff_range'] = json_encode(['min' => $rates->min(), 'max' => $rates->max()], JSON_THROW_ON_ERROR);
+        }
+
+        return $totals;
     }
 
     private function reportEntries(array $data): array

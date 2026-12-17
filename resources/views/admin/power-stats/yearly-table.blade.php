@@ -10,6 +10,7 @@
         <tr>
             <th scope="col">Month</th>
             <th scope="col">Transactions</th>
+            <th scope="col">Tariff (₦/kWh)</th>
             <th scope="col">Revenue</th>
             <th scope="col">Eko Power</th>
             <th scope="col">Diesel</th>
@@ -19,9 +20,19 @@
     </thead>
     <tbody>
         @foreach($summary['months'] as $month)
+            @php
+                $minimumTariff = $month['tariff_range']['min'] ?? null;
+                $maximumTariff = $month['tariff_range']['max'] ?? null;
+            @endphp
             <tr>
                 <th scope="row">{{ $month['label'] ?? \Carbon\Carbon::createFromFormat('!Y-m', $month['month'])->format('F Y') }}</th>
                 <td>{{ number_format($month['transactions']) }}</td>
+                <td>
+                    {{ \App\Support\UtilityStats::formatReading($minimumTariff) }}
+                    @if($minimumTariff !== null && $maximumTariff !== $minimumTariff)
+                        – {{ \App\Support\UtilityStats::formatReading($maximumTariff) }}
+                    @endif
+                </td>
                 <td>{{ $money($month['revenue']) }}</td>
                 <td>{{ $money($month['bill']) }}</td>
                 <td>{{ $money($month['diesel']) }}</td>
@@ -34,6 +45,7 @@
         <tr>
             <th scope="row">{{ $summary['total_label'] ?? 'Year-to-date total' }}</th>
             <td>{{ number_format($totals['transactions']) }}</td>
+            <td>—</td>
             <td>{{ $money($totals['revenue']) }}</td>
             <td>{{ $money($totals['bill']) }}</td>
             <td>{{ $money($totals['diesel']) }}</td>

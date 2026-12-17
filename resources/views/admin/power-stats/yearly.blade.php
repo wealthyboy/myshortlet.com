@@ -8,7 +8,7 @@
 .yearly-report header { display: flex; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-bottom: 14px; }
 .yearly-report header h3 { margin: 12px 0 6px; font-weight: 700; }
 .yearly-report .yearly-scroll { overflow-x: auto; }
-.yearly-report table { min-width: 860px; }
+.yearly-report table { min-width: 960px; }
 .yearly-report th, .yearly-report td { text-align: right; white-space: nowrap; }
 .yearly-report th:first-child { text-align: left; }
 .yearly-report tfoot { background: #eef3f8; }
