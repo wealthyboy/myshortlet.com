@@ -14,6 +14,7 @@
             <th scope="col">Revenue</th>
             <th scope="col">Eko Power</th>
             <th scope="col">Diesel</th>
+            <th scope="col">Miscellaneous</th>
             <th scope="col">Total expenses</th>
             <th scope="col">Balance</th>
         </tr>
@@ -36,6 +37,7 @@
                 <td>{{ $money($month['revenue']) }}</td>
                 <td>{{ $money($month['bill']) }}</td>
                 <td>{{ $money($month['diesel']) }}</td>
+                <td>{{ $money($month['misc']) }}</td>
                 <td>{{ $money($month['expenses']) }}</td>
                 <td class="{{ \App\Support\UtilityStats::balanceClass($month['balance']) }}">{{ $money($month['balance']) }}</td>
             </tr>
@@ -49,6 +51,7 @@
             <td>{{ $money($totals['revenue']) }}</td>
             <td>{{ $money($totals['bill']) }}</td>
             <td>{{ $money($totals['diesel']) }}</td>
+            <td>{{ $money($totals['misc']) }}</td>
             <td>{{ $money($totals['expenses']) }}</td>
             <td class="{{ $class }}">{{ $money($balance) }}</td>
         </tr>
@@ -61,5 +64,5 @@
     @elseif($summary['uses_owner_reports'] ?? false)
         Figures use saved Owner’s Reports for matching periods and active records for other dates.
     @endif
-    Revenue includes vending and estimated billing. Expenses include Eko Power, diesel, maintenance, and miscellaneous costs.
+    Revenue includes vending and estimated billing. Total expenses include Eko Power, diesel and miscellaneous costs such as maintenance.
 </p>

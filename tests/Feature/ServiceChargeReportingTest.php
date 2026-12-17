@@ -885,7 +885,7 @@ class ServiceChargeReportingTest extends TestCase
 
         DB::table('power_transactions')->where('source_key', 'jan')->update(['amount' => 2000]);
         $this->get($url)->assertOk()->assertSee('1st January 2026 - 14th December 2026')
-            ->assertSeeInOrder(['Tariff (₦/kWh)', 'Revenue', 'Eko Power', 'Diesel', 'Total expenses', 'Balance'])
+            ->assertSeeInOrder(['Tariff (₦/kWh)', 'Revenue', 'Eko Power', 'Diesel', 'Miscellaneous', 'Total expenses', 'Balance'])
             ->assertSeeInOrder(['January 2026', '585', '₦125.55', '₦30.22', '₦0.00', '₦30.22', '₦95.33'])
             ->assertSeeInOrder(['February 2026', '₦0.00', '₦0.00', '₦175.80', '₦175.80', '-₦175.80'])
             ->assertSee('class="utility-profit">₦95.33', false)
@@ -947,8 +947,8 @@ class ServiceChargeReportingTest extends TestCase
         $url = route('admin.utility-stats.yearly.show', $report->id);
         $created->assertRedirect($url);
         $this->get($url)->assertOk()
-            ->assertSeeInOrder(['November 2025', '₦18,504,000.00', '₦9,986,823.00', '₦0.00', '₦22,231,823.00', '-₦3,727,823.00',
-                'Period total', '₦18,504,000.00', '₦22,231,823.00', '-₦3,727,823.00'])
+            ->assertSeeInOrder(['November 2025', '₦18,504,000.00', '₦9,986,823.00', '₦0.00', '₦12,245,000.00', '₦22,231,823.00', '-₦3,727,823.00',
+                'Period total', '₦18,504,000.00', '₦12,245,000.00', '₦22,231,823.00', '-₦3,727,823.00'])
             ->assertDontSee('₦9,000,000.00')->assertDontSee('₦15,503,334.00');
         $this->assertEquals(9986823, $report->bill_total);
         $this->assertEquals(0, $report->diesel_total);
@@ -1048,7 +1048,7 @@ class ServiceChargeReportingTest extends TestCase
             $annual = DB::table('power_saved_reports')->where('title', '2025 Annual Electricity Report')->first();
             $this->assertNotNull($annual);
             $this->get(route('admin.utility-stats.yearly.show', $annual->id))->assertOk()
-                ->assertSeeInOrder(['December 2025', '₦81,000,300.25', '₦200,123,400.50', '₦75,000,400.25', '₦280,124,301.50', '-₦199,124,001.25', 'Annual total']);
+                ->assertSeeInOrder(['December 2025', '₦81,000,300.25', '₦200,123,400.50', '₦75,000,400.25', '₦5,000,500.75', '₦280,124,301.50', '-₦199,124,001.25', 'Annual total']);
             if ($directory = getenv('AVM_TEST_PDF_DIR')) {
                 file_put_contents($directory.'/annual-electricity-large.pdf', Storage::disk('local')->get($annual->file_path));
             }
