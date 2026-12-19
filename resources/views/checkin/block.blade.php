@@ -21,6 +21,7 @@
                                 <div class="logo-small"><img src="/images/logo/avem-logo.png" alt="" srcset=""></div>
                             </a>
                             <p class="bold-2">Fill in the form to block an apartment</p>
+                            <p>Existing reservations are kept. The apartment reopens on the end date where no other booking or block applies.</p>
                         </div>
                         @csrf
 
@@ -34,12 +35,12 @@
 
                         <div class="form-row">
                             <div class="form-group bmd-form-group col-md-6 col-12">
-                                <label for="checkin" class="bmd-label-floating">Check-in </label>
+                                <label for="checkin" class="bmd-label-floating">Block starts</label>
                                 <input type="text" id="checkin" class="form-control" name="checkin" value="{{ old('checkin') }}" autocomplete="off" required>
                             </div>
                             
                             <div class="form-group bmd-form-group col-md-6 col-12">
-                                <label for="checkout" class="bmd-label-floating">Check-out</label>
+                                <label for="checkout" class="bmd-label-floating">Reopens on</label>
                                 <input type="text" id="checkout" class="form-control" name="checkout" value="{{ old('checkout') }}" autocomplete="off" required>
 
                             </div>

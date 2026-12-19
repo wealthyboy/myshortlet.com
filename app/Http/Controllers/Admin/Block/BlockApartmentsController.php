@@ -6,11 +6,11 @@ use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use App\Models\Apartment;
 use App\Models\GuestUser;
-use App\Models\Property;
 use App\Models\Reservation;
 use App\Models\UserReservation;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class BlockApartmentsController extends Controller
 {
@@ -65,28 +65,29 @@ class BlockApartmentsController extends Controller
         $checkin = Carbon::createFromFormat('Y-m-d', $validated['checkin'])->startOfDay();
         $checkout = Carbon::createFromFormat('Y-m-d', $validated['checkout'])->startOfDay();
 
-        $apartment = Apartment::with('property')->findOrFail($validated['apartment_id']);
+        DB::transaction(function () use ($request, $validated, $checkin, $checkout) {
+            $apartment = Apartment::with('property')->lockForUpdate()->findOrFail($validated['apartment_id']);
+            $property = $apartment->property;
+            if (! $property) {
+                throw ValidationException::withMessages([
+                    'apartment_id' => 'The apartment must belong to a property before it can be blocked.',
+                ]);
+            }
 
-        // Check-in is included in the block; check-out is the first free day.
-        // This matches the storefront, ARI and OTA overlap rule exactly.
-        $hasConflict = Reservation::query()
-            ->where('apartment_id', $apartment->id)
-            ->where('checkin', '<', $checkout)
-            ->where('checkout', '>', $checkin)
-            ->exists();
+            // Keep the full block independent of guest reservations. A guest cancellation
+            // must not reopen nights that the property intentionally closed.
+            $alreadyCovered = $apartment->reservations()
+                ->occupiesInventory()
+                ->where('is_blocked', true)
+                ->where('checkin', '<=', $checkin)
+                ->where('checkout', '>=', $checkout)
+                ->exists();
+            if ($alreadyCovered) {
+                throw ValidationException::withMessages([
+                    'checkin' => 'An existing block for '.$apartment->name.' already covers all selected nights. See Blocked apartment dates for the saved block.',
+                ]);
+            }
 
-        if ($hasConflict) {
-            return back()
-                ->withInput()
-                ->withErrors(['checkin' => 'This apartment already has a reservation or block in the selected dates.']);
-        }
-
-        $property = $apartment->property ?: Property::query()->first();
-        if (! $property) {
-            return back()->withInput()->withErrors(['apartment_id' => 'The apartment must belong to a property before it can be blocked.']);
-        }
-
-        DB::transaction(function () use ($request, $apartment, $property, $checkin, $checkout) {
             $guest = GuestUser::firstOrCreate(
                 ['email' => 'inventory-block@avenuemontaigne.invalid'],
                 [

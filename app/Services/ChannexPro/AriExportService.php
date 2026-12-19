@@ -30,20 +30,10 @@ class AriExportService
                 });
 
             $reservations = $apartment->reservations()
-                ->with('user_reservation')
+                ->occupiesInventory()
                 ->where('checkin', '<=', $dateTo->copy()->endOfDay())
                 ->where('checkout', '>', $dateFrom->copy()->startOfDay())
-                ->get()
-                ->filter(function ($reservation) {
-                    $header = $reservation->user_reservation;
-
-                    if (! $header) {
-                        return false;
-                    }
-
-                    return ! (bool) ($header->is_cancelled ?? false)
-                        && ! in_array(strtolower((string) $header->status), ['cancelled', 'canceled'], true);
-                });
+                ->get();
 
             $defaultRatePlan = $apartment->channexRatePlans
                 ->where('is_active', true)
@@ -64,17 +54,17 @@ class AriExportService
                     ? (int) $roomDaily->availability
                     : max(1, (int) ($apartment->quantity ?? 1));
 
-                $reserved = (int) $reservations
-                    ->filter(function ($reservation) use ($date) {
-                        return Carbon::parse($reservation->checkin)->startOfDay()->lte($date)
-                            && Carbon::parse($reservation->checkout)->startOfDay()->gt($date);
-                    })
-                    ->sum('quantity');
+                $onDate = $reservations->filter(function ($reservation) use ($date) {
+                    return $reservation->checkin->copy()->startOfDay()->lte($date)
+                        && $reservation->checkout->copy()->startOfDay()->gt($date);
+                });
+                $blocked = $onDate->contains(fn ($reservation) => (bool) $reservation->is_blocked);
 
                 $availabilityStates[$dateString] = [
-                    'availability' => (bool) $apartment->allow
-                        ? max(0, $baseCapacity - $reserved)
+                    'availability' => $apartment->allow && ! $blocked
+                        ? max(0, $baseCapacity - (int) $onDate->sum('quantity'))
                         : 0,
+                    'stop_sell' => $blocked || ! $apartment->allow,
                 ];
 
                 $rate = (float) (
@@ -99,11 +89,7 @@ class AriExportService
                     'max_stay' => (int) ($planDaily->max_stay ?? $roomDaily->max_stay ?? 0),
                     'closed_to_arrival' => (bool) ($planDaily->closed_to_arrival ?? $roomDaily->closed_to_arrival ?? false),
                     'closed_to_departure' => (bool) ($planDaily->closed_to_departure ?? $roomDaily->closed_to_departure ?? false),
-                    'stop_sell' => $planDaily && $planDaily->stop_sell !== null
-                        ? (bool) $planDaily->stop_sell
-                        : ($roomDaily && $roomDaily->stop_sell !== null
-                            ? (bool) $roomDaily->stop_sell
-                            : ! (bool) $apartment->allow),
+                    'stop_sell' => $blocked || (bool) ($planDaily->stop_sell ?? $roomDaily->stop_sell ?? ! $apartment->allow),
                 ];
             }
 

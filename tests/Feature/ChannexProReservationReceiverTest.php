@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Http\Middleware\Admin;
 use App\Jobs\NotifyChannexProReservationEvent;
 use App\Models\Property;
 use App\Models\Reservation;
@@ -49,12 +50,14 @@ class ChannexProReservationReceiverTest extends TestCase
                 $t->text($field)->nullable();
             }
             $t->decimal('total', 16, 2)->nullable(); $t->decimal('original_amount', 16, 2)->nullable();
+            $t->integer('user_id')->nullable(); $t->integer('length_of_stay')->nullable(); $t->string('ip')->nullable();
             $t->boolean('is_cancelled')->default(false); $t->boolean('checked')->default(false); $t->timestamps(); $t->softDeletes();
         });
         Schema::create('reservations', function (Blueprint $t) {
             $t->id(); $t->integer('user_reservation_id'); $t->integer('apartment_id'); $t->integer('property_id');
-            $t->integer('quantity'); $t->decimal('price', 16, 2); $t->string('currency'); $t->string('currency_code');
-            $t->decimal('rate', 16, 6); $t->text('pricing_snapshot'); $t->string('checkin'); $t->string('checkout');
+            $t->integer('quantity'); $t->decimal('price', 16, 2); $t->decimal('sale_price', 16, 2)->nullable();
+            $t->string('currency')->nullable(); $t->string('currency_code')->nullable();
+            $t->decimal('rate', 16, 6)->nullable(); $t->text('pricing_snapshot')->nullable(); $t->string('checkin'); $t->string('checkout');
             $t->integer('length_of_stay'); $t->boolean('is_blocked')->default(false); $t->timestamps(); $t->softDeletes();
         });
         Schema::create('apartment_daily_rates', function (Blueprint $t) {
@@ -110,6 +113,45 @@ class ChannexProReservationReceiverTest extends TestCase
         $this->assertSame(0, $this->availability('2026-11-02'));
         $this->assertSame(1, $this->availability('2026-11-03'));
         Bus::assertNotDispatched(NotifyChannexProReservationEvent::class); Mail::assertNothingSent();
+    }
+
+    public function test_manual_block_closes_ota_inventory_across_an_existing_booking_and_can_be_removed(): void
+    {
+        $this->withoutMiddleware(Admin::class);
+        DB::table('apartments')->where('id', 58)->update(['name' => 'Senna', 'quantity' => 2]);
+        $this->receive($this->payload([
+            'check_in' => '2026-12-22', 'check_out' => '2027-01-03',
+            'rooms' => [['room_type_id' => '58', 'rate_plan_id' => 'standard:58', 'quantity' => 1,
+                'amount' => 200, 'check_in' => '2026-12-22', 'check_out' => '2027-01-03']],
+        ]))->assertOk();
+
+        $dates = ['apartment_id' => 58, 'checkin' => '2026-12-19', 'checkout' => '2028-01-01'];
+        $this->post(route('admin.blocks.store'), $dates)->assertRedirect(route('admin.blocks.index'));
+        $block = Reservation::where('is_blocked', true)->sole();
+        $this->postJson(route('admin.blocks.store'), $dates)->assertStatus(422)->assertJsonValidationErrors('checkin');
+        $this->assertSame(2, Reservation::count());
+
+        $export = app(AriExportService::class)->export(Property::findOrFail(20), Carbon::parse('2026-12-18'), Carbon::parse('2028-01-01'));
+        $this->assertSame([
+            ['room_type_id' => '58', 'date_from' => '2026-12-18', 'date_to' => '2026-12-18', 'availability' => 2, 'stop_sell' => false],
+            ['room_type_id' => '58', 'date_from' => '2026-12-19', 'date_to' => '2027-12-31', 'availability' => 0, 'stop_sell' => true],
+            ['room_type_id' => '58', 'date_from' => '2028-01-01', 'date_to' => '2028-01-01', 'availability' => 2, 'stop_sell' => false],
+        ], $export['availability']);
+        $this->assertSame([false, true, false], array_column($export['restrictions'], 'stop_sell'));
+        Bus::assertDispatched(NotifyChannexProReservationEvent::class, fn ($job) => $job->payload['event'] === 'reservation.created'
+            && $job->payload['reservation']['is_blocked'] === true
+            && $job->payload['affected'][0]['from'] === '2026-12-19'
+            && $job->payload['affected'][0]['to'] === '2027-12-31');
+
+        $this->delete(route('admin.blocks.destroy', ['block' => $block->id]), ['selected' => [$block->id]])
+            ->assertRedirect(route('admin.blocks.index'));
+        $this->assertSame(1, Reservation::count());
+        $this->assertSame(1, $this->availability('2026-12-22'));
+        $this->assertSame(2, $this->availability('2027-01-03'));
+        Bus::assertDispatched(NotifyChannexProReservationEvent::class, fn ($job) => $job->payload['event'] === 'reservation.deleted'
+            && $job->payload['reservation']['is_blocked'] === true
+            && $job->payload['affected'][0]['to'] === '2027-12-31');
+        Mail::assertNothingSent();
     }
 
     public function test_duplicate_revision_returns_same_receipt_and_never_creates_a_second_stay(): void

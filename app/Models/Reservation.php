@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
@@ -45,6 +46,17 @@ class Reservation extends Model
     public function user_reservation()
     {
         return $this->belongsTo(UserReservation::class);
+    }
+
+    public function scopeOccupiesInventory(Builder $query): Builder
+    {
+        return $query->whereHas('user_reservation', function (Builder $header) {
+            $header->where(function (Builder $status) {
+                $status->whereNull('status')->orWhereRaw('LOWER(status) NOT IN (?, ?)', ['cancelled', 'canceled']);
+            })->where(function (Builder $cancelled) {
+                $cancelled->whereNull('is_cancelled')->orWhere('is_cancelled', false);
+            });
+        });
     }
 
 
