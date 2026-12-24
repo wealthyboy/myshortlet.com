@@ -59,6 +59,8 @@ return [
         // LIVE_EXPORT_TOKEN remains as a temporary fallback for existing installs.
         'shared_token' => env('CHANNEXPRO_SHARED_TOKEN', env('LIVE_EXPORT_TOKEN')),
         'base_url' => env('CHANNEXPRO_URL', 'https://channexpro.com'),
+        'restrictions_key' => env('CHANNEXPRO_RESTRICTIONS_KEY'),
+        'restrictions_property_id' => env('CHANNEXPRO_RESTRICTIONS_PROPERTY_ID'),
         'webhook_url' => env(
             'CHANNEXPRO_WEBHOOK_URL',
             rtrim(env('CHANNEXPRO_URL', 'https://channexpro.com'), '/').'/api/v1/source/webhook'

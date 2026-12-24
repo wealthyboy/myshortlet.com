@@ -182,6 +182,10 @@ Route::group(['middleware' => 'admin', 'prefix' => 'admin'], function () {
     Route::get('properties/sync', 'Admin\Properties\PropertiesController@syncPropertyToCannex');
     Route::post('properties/full-sync', 'Admin\Properties\PropertiesController@fullSyncToChannex')
         ->name('admin.properties.full_sync');
+    Route::get('channex/minimum-stays', 'Admin\Channex\MinimumStayController@index')->name('admin.channex.minimum-stays.index');
+    Route::post('channex/minimum-stays', 'Admin\Channex\MinimumStayController@store')->name('admin.channex.minimum-stays.store');
+    Route::delete('channex/minimum-stays/{rule}', 'Admin\Channex\MinimumStayController@destroy')->whereNumber('rule')->name('admin.channex.minimum-stays.destroy');
+    Route::post('channex/minimum-stays/{rule}/publish', 'Admin\Channex\MinimumStayController@publish')->whereNumber('rule')->name('admin.channex.minimum-stays.publish');
     Route::get('channex/ari-updates', 'Admin\Channex\CertificationController@ariIndex')
         ->name('admin.channex.ari_updates.index');
     Route::post('channex/ari-updates', 'Admin\Channex\CertificationController@queueAriUiBatch')

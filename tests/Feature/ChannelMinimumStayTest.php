@@ -1,0 +1,39 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Http\Controllers\Admin\Channex\MinimumStayController;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Validation\ValidationException;
+use Tests\TestCase;
+
+class ChannelMinimumStayTest extends TestCase
+{
+    public function test_only_an_explicit_all_selection_can_send_a_property_wide_rule(): void
+    {
+        config([
+            'services.channexpro.base_url' => 'https://channexpro.example',
+            'services.channexpro.restrictions_key' => 'restrictions-test',
+            'services.channexpro.restrictions_property_id' => 1,
+        ]);
+        Http::fake(['https://channexpro.example/*' => Http::response(['publication' => 'queued'], 201)]);
+        $controller = app(MinimumStayController::class);
+        $data = ['channel' => 'Expedia', 'starts_on' => '2027-01-01', 'ends_on' => '2027-01-31', 'min_stay_arrival' => 14];
+        try {
+            $controller->store(Request::create('/', 'POST', $data));
+            $this->fail('A missing apartment selection must not target the whole property.');
+        } catch (ValidationException $e) {
+            $this->assertArrayHasKey('room_type_id', $e->errors());
+        }
+        Http::assertNothingSent();
+        foreach (['23', 'all'] as $selection) {
+            $controller->store(Request::create('/', 'POST', $data + ['room_type_id' => $selection]));
+            Http::assertSent(fn ($request) => $request->url() === 'https://channexpro.example/api/v1/properties/1/arrival-minimums'
+                && $request->hasHeader('Authorization', 'Bearer restrictions-test')
+                && array_key_exists('room_type_id', $request->data())
+                && $request->data()['room_type_id'] === ($selection === 'all' ? null : 23)
+                && $request->data()['min_stay_arrival'] === 14);
+        }
+    }
+}

@@ -199,6 +199,12 @@
 
                         <div class="collapse {{ request()->routeIs('admin.channex.*') ? 'in' : '' }}" id="Integrations">
                             <ul class="nav">
+                                <li class="{{ request()->routeIs('admin.channex.minimum-stays.*') ? 'active' : '' }}">
+                                    <a href="{{ route('admin.channex.minimum-stays.index') }}">
+                                        <span class="sidebar-mini"> MS </span>
+                                        <span class="sidebar-normal"> Channel Minimum Stays </span>
+                                    </a>
+                                </li>
                                 <li class="{{ request()->routeIs('admin.channex.ari_updates.*') ? 'active' : '' }}">
                                     <a href="{{ route('admin.channex.ari_updates.index') }}">
                                         <span class="sidebar-mini"> ARI </span>
