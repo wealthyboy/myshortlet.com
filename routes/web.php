@@ -115,6 +115,10 @@ Route::group(['middleware' => 'admin', 'prefix' => 'admin'], function () {
     Route::resource('permissions', 'Admin\Permission\PermissionsController', ['names' => 'permissions']);
     Route::resource('sublets', 'Admin\SubLets\SubLetsController', ['names' => 'admin.sublets']);
 
+    Route::get('reservations/apartment-bookings', 'Admin\Reservations\ApartmentBookingsController@index')
+        ->name('admin.reservations.apartment-bookings.index');
+    Route::get('reservations/apartment-bookings/{apartment:id}', 'Admin\Reservations\ApartmentBookingsController@show')
+        ->name('admin.reservations.apartment-bookings.show');
     Route::resource('reservations', 'Admin\Reservations\ReservationsController', ['names' => 'admin.reservations']);
     Route::post('reservations/resendLink', 'Admin\Reservations\ReservationsController@resendLink');
     Route::resource('visits', 'Admin\Visits\VisitsController', ['names' => 'admin.visits']);

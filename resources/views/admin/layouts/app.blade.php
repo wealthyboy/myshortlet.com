@@ -239,6 +239,12 @@
                         <div class="collapse {{ $helper->active_link(['reservations']) ? 'in' : ''}}" id="shop">
                             <ul class="nav">
                                 <li>
+                                    <a href="{{ route('admin.reservations.apartment-bookings.index') }}">
+                                        <span class="sidebar-mini"> A </span>
+                                        <span class="sidebar-normal"> Apartment Bookings </span>
+                                    </a>
+                                </li>
+                                <li>
                                     <a href="{{ route('admin.reservations.index', ['coming_from' => 'payment']) }}">
                                         <span class="sidebar-mini"> C </span>
                                         <span class="sidebar-normal"> Reservations </span>
