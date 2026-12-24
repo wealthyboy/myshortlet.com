@@ -21,6 +21,26 @@
         @endif
         <p class="text-muted">A clear night means no reservation or manual block, not an online availability guarantee.</p>
 
+        <h5>Upcoming bookings</h5>
+        <p class="text-muted">Future check-ins, earliest first. Cancelled stays and manual blocks aren’t included.</p>
+        <div class="table-responsive">
+            <table class="table table-striped">
+                <thead><tr><th scope="col">Booking</th><th scope="col">Source</th><th scope="col">Check-in</th><th scope="col">Check-out</th></tr></thead>
+                <tbody>
+                    @forelse($upcoming as $stay)
+                        <tr>
+                            <th scope="row"><a href="{{ route('admin.reservations.show', ['reservation' => $stay->user_reservation_id]) }}">{{ $stay->user_reservation->invoice ?: 'Reservation #'.$stay->user_reservation_id }}</a></th>
+                            <td>{{ $stay->user_reservation->ota_name ?: ($stay->user_reservation->coming_from ?: '—') }}</td>
+                            <td>{{ $stay->checkin->format('j M Y') }}</td>
+                            <td>{{ $stay->checkout->format('j M Y') }}</td>
+                        </tr>
+                    @empty
+                        <tr><td colspan="4">No upcoming bookings for this apartment.</td></tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
+
         <h5>Last five bookings</h5>
         <p class="text-muted">Past and current stays, newest check-in first. Cancelled stays and manual blocks aren’t included.</p>
         <div class="table-responsive">

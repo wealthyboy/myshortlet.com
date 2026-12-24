@@ -31,6 +31,7 @@ class ApartmentBookingsReportTest extends TestCase
         });
         Schema::create('user_reservations', function (Blueprint $table) {
             $table->id(); $table->string('invoice'); $table->string('status');
+            $table->string('ota_name')->nullable(); $table->string('coming_from')->nullable();
             $table->boolean('is_cancelled')->default(false); $table->softDeletes();
         });
         Schema::create('reservations', function (Blueprint $table) {
@@ -86,6 +87,32 @@ class ApartmentBookingsReportTest extends TestCase
         $this->assertEquals(9, $data['summary']['next']->id);
         $this->getJson(route('admin.reservations.apartment-bookings.index'))->assertNotFound();
         $this->getJson(route('admin.reservations.apartment-bookings.show', ['apartment' => 1]))->assertNotFound();
+    }
+
+    public function test_expedia_stay_is_visible_before_checkin_without_displacing_booking_history(): void
+    {
+        $this->stay(1, 1, '2026-12-26', '2026-12-29');
+        DB::table('user_reservations')->where('id', 1)->update(['invoice' => 'EXP-TEST', 'ota_name' => 'Expedia']);
+        $this->stay(2, 1, '2026-12-29', '2026-12-30', true);
+        $this->stay(3, 1, '2026-12-27', '2026-12-29', false, 'cancelled');
+        $this->stay(4, 1, '2026-12-30', '2027-01-02');
+        $this->stay(5, 2, '2026-12-26', '2026-12-28');
+        $this->stay(6, 1, '2026-12-22', '2026-12-25');
+
+        $controller = app(ApartmentBookingsController::class);
+        $apartment = Apartment::findOrFail(1);
+        $timeline = new ApartmentBookingTimeline;
+        $data = $controller->show($apartment, $timeline)->getData();
+
+        $this->assertEquals([1, 4], $data['upcoming']->modelKeys());
+        $this->assertSame('Expedia', $data['upcoming']->first()->user_reservation->ota_name);
+        $this->assertSame('EXP-TEST', $data['upcoming']->first()->user_reservation->invoice);
+        $this->assertEquals([6], $data['recent']->modelKeys());
+
+        Carbon::setTestNow(Carbon::parse('2026-12-26 00:20', 'Africa/Lagos'));
+        $data = $controller->show($apartment, $timeline)->getData();
+        $this->assertEquals([4], $data['upcoming']->modelKeys());
+        $this->assertEquals([1, 6], $data['recent']->modelKeys());
     }
 
     private function stay(int $id, int $apartment, string $start, string $end, bool $blocked = false, string $status = 'confirmed'): void
