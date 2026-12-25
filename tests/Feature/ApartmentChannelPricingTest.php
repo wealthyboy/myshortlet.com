@@ -35,6 +35,58 @@ class ApartmentChannelPricingTest extends ChannexProReservationReceiverTest
         return ['channel' => 'Expedia', 'rules' => $rules ?: [58 => ['percent' => 10, 'amount' => 5]]];
     }
 
+    public function test_ari_page_displays_only_the_connected_otas_and_disables_an_unsupported_selection(): void
+    {
+        $this->admin();
+        $this->withoutExceptionHandling();
+        config(['services.channexpro.base_url' => 'https://channexpro.example', 'services.channexpro.restrictions_key' => 'test-only',
+            'services.channexpro.restrictions_property_id' => 1, 'services.channexpro.ari_source_property_id' => 20]);
+        $this->app->instance(\App\Http\ViewComposer\NavComposer::class, new class { public function compose($view) {} });
+        $channel = ['publication_status' => null, 'error_reference' => null, 'unavailable_reason' => null];
+        \Illuminate\Support\Facades\Http::fake(['https://channexpro.example/api/v1/properties/1/connected-otas' => fn () =>
+            \Illuminate\Support\Facades\Http::response(['source_property_id' => '20', 'today' => '2026-12-25', 'rooms' => [], 'data' => [],
+                'channels' => [
+                    ['channel' => 'Expedia', 'title' => 'Expedia'] + $channel,
+                    ['channel' => 'Agoda', 'title' => 'Agoda', 'unavailable_reason' => 'Unsupported'] + $channel,
+                ]])]);
+        $uri = $_SERVER['REQUEST_URI'] ?? null;
+        $_SERVER['REQUEST_URI'] = '/admin/channex/ari-updates';
+        try {
+            $this->get(route('admin.channex.ari_updates.index'))->assertOk()->assertSee('All connected OTAs')
+                ->assertSee('value="Expedia"', false)->assertSee('Unsupported')->assertDontSee('Booking.com')
+                ->assertSee('Shared rates, availability &amp; restrictions', false)->assertDontSee('test-only');
+        } finally {
+            if ($uri === null) unset($_SERVER['REQUEST_URI']); else $_SERVER['REQUEST_URI'] = $uri;
+        }
+        \Illuminate\Support\Facades\Http::assertSent(fn ($request) => $request->hasHeader('Authorization', 'Bearer test-only'));
+        $this->withExceptionHandling();
+        $this->put('/admin/properties/20/channel-pricing', array_merge($this->priceRequest(), ['channel' => 'BookingCom']))
+            ->assertSessionHasErrors('channel');
+        $this->withoutExceptionHandling();
+        $this->put('/admin/properties/20/channel-pricing', $this->priceRequest())->assertRedirect();
+        $this->assertDatabaseHas('apartment_channel_price_rules', ['channel' => 'Expedia', 'apartment_id' => 58]);
+        config(['services.channexpro.website_price_override' => true]);
+        $this->assertTrue(app(ChannelPricing::class)->export(Property::findOrFail(20))[0]['website_override']);
+    }
+
+    public function test_shared_ari_updates_use_only_the_channexpro_source_event_for_the_configured_property(): void
+    {
+        $this->admin();
+        $this->withoutExceptionHandling();
+        config(['services.channexpro.ari_source_property_id' => '20']);
+        Schema::table('apartment_daily_rates', function (Blueprint $table) {
+            $table->decimal('price'); $table->integer('availability')->nullable();
+        });
+        $this->mock(\App\Services\Channex\CertificationLogService::class)->shouldReceive('log')->once();
+        $this->post(route('admin.channex.ari_updates.queue'), ['updates' => [
+            ['apartment_id' => 58, 'date_from' => '2027-01-01', 'date_to' => '2027-01-02', 'availability' => 0],
+        ]])->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertDatabaseHas('apartment_daily_rates', ['apartment_id' => 58, 'availability' => 0, 'date' => '2027-01-02']);
+        Bus::assertNotDispatched(\App\Jobs\ProcessChannexAriOutbox::class);
+        Bus::assertDispatched(NotifyChannexProReservationEvent::class, fn ($job) => $job->payload['event'] === 'ari.updated'
+            && $job->payload['affected'] === [['property_id' => '20', 'from' => '2027-01-01', 'to' => '2027-01-02']]);
+    }
+
     public function test_apartment_channel_markup_is_saved_while_base_price_stays_unchanged(): void
     {
         $this->withoutExceptionHandling();

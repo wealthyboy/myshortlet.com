@@ -61,6 +61,8 @@ return [
         'base_url' => env('CHANNEXPRO_URL', 'https://channexpro.com'),
         'restrictions_key' => env('CHANNEXPRO_RESTRICTIONS_KEY'),
         'restrictions_property_id' => env('CHANNEXPRO_RESTRICTIONS_PROPERTY_ID'),
+        'ari_source_property_id' => env('CHANNEXPRO_ARI_SOURCE_PROPERTY_ID'),
+        'website_price_override' => env('CHANNEXPRO_WEBSITE_PRICE_OVERRIDE', false),
         'webhook_url' => env(
             'CHANNEXPRO_WEBHOOK_URL',
             rtrim(env('CHANNEXPRO_URL', 'https://channexpro.com'), '/').'/api/v1/source/webhook'

@@ -28,9 +28,11 @@ class ChannelPricing
 
     public function export(Property $property): array
     {
+        $override = (bool) config('services.channexpro.website_price_override')
+            && (string) $property->id === (string) config('services.channexpro.ari_source_property_id');
         return ApartmentChannelPriceRule::whereIn('apartment_id', $property->apartments()->pluck('id'))->orderBy('id')->get()
             ->map(fn ($rule) => ['room_type_id' => (string) $rule->apartment_id, 'channel' => $rule->channel,
-                'currency' => $rule->currency, 'percent' => $rule->percent, 'amount' => $rule->amount])->all();
+                'currency' => $rule->currency, 'percent' => $rule->percent, 'amount' => $rule->amount, 'website_override' => $override])->all();
     }
 
     public function validatePrice(float $base, float $percent, float $amount): void

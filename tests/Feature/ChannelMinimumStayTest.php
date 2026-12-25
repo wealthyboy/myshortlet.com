@@ -35,5 +35,10 @@ class ChannelMinimumStayTest extends TestCase
                 && $request->data()['room_type_id'] === ($selection === 'all' ? null : 23)
                 && $request->data()['min_stay_arrival'] === 14);
         }
+        $controller->store(Request::create('/', 'POST', array_merge($data, [
+            'channel' => 'all', 'room_type_id' => '23', 'expected_channels' => ['Expedia', 'BookingCom'],
+        ])));
+        Http::assertSent(fn ($request) => $request->data()['channel'] === 'all'
+            && $request->data()['expected_channels'] === ['Expedia', 'BookingCom'] && $request->data()['room_type_id'] === 23);
     }
 }

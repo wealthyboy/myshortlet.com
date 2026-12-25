@@ -21,13 +21,25 @@ class ChannelPricingController extends Controller
         });
     }
 
+    private function channels(Property $property, ChannelPricing $pricing): array
+    {
+        if ((string) $property->id !== (string) config('services.channexpro.ari_source_property_id')) {
+            return $pricing->channels();
+        }
+        $report = app(\App\Http\Controllers\Admin\Channex\MinimumStayController::class)->panel()['report'] ?? [];
+        if (!isset($report['channels'])) {
+            throw new \RuntimeException('Connected OTA list unavailable.');
+        }
+        return collect($report['channels'])->map(fn ($channel) => ['code' => $channel['channel'], 'title' => $channel['title']])->all();
+    }
+
     public function index(Request $request, Property $property, ChannelPricing $pricing)
     {
         $channels = []; $catalogueUnavailable = false;
-        try { $channels = $pricing->channels(); } catch (\Throwable $e) { $catalogueUnavailable = true; }
+        try { $channels = $this->channels($property, $pricing); } catch (\Throwable $e) { $catalogueUnavailable = true; }
         $apartments = $property->apartments()->with(['channexRatePlans' => fn ($q) => $q->where('is_active', true)->orderByDesc('is_default')])->orderBy('name')->get();
         foreach (ApartmentChannelPriceRule::whereIn('apartment_id', $apartments->pluck('id'))->pluck('channel')->unique() as $code) {
-            if (! collect($channels)->contains('code', $code)) $channels[] = ['code' => $code, 'title' => $code];
+            if ((string) $property->id !== (string) config('services.channexpro.ari_source_property_id') && ! collect($channels)->contains('code', $code)) $channels[] = ['code' => $code, 'title' => $code];
         }
         $channel = (string) $request->query('channel', $channels[0]['code'] ?? '');
         abort_unless($channel === '' || collect($channels)->contains('code', $channel), 404);
@@ -41,8 +53,8 @@ class ChannelPricingController extends Controller
             'rules' => ['required', 'array', 'max:1000'], 'rules.*.percent' => ['required', 'numeric', 'gt:-100', 'max:1000'],
             'rules.*.amount' => ['required', 'numeric', 'between:-1000000,1000000']]);
         $known = ApartmentChannelPriceRule::whereIn('apartment_id', $property->apartments()->pluck('id'))->where('channel', $data['channel'])->exists();
-        if (! $known) {
-            try { $valid = collect($pricing->channels())->contains('code', $data['channel']); }
+        if (! $known || (string) $property->id === (string) config('services.channexpro.ari_source_property_id')) {
+            try { $valid = collect($this->channels($property, $pricing))->contains('code', $data['channel']); }
             catch (\Throwable $error) { throw ValidationException::withMessages(['channel' => 'Could not verify the channel list. Your prices have not changed. Try again shortly.']); }
             if (! $valid) throw ValidationException::withMessages(['channel' => 'Choose a valid ChannexPro channel.']);
         }

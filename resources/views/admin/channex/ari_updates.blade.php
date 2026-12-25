@@ -83,12 +83,14 @@
     </div>
 
     <div class="col-md-12">
+        @include('admin.channex.minimum_stay_panel')
         <div class="card">
             <div class="card-header card-header-icon" data-background-color="rose">
                 <i class="material-icons">event_available</i>
             </div>
             <div class="card-content">
-                <h4 class="card-title">Rates, Availability & Restrictions</h4>
+                <h4 class="card-title">Shared rates, availability &amp; restrictions</h4>
+                <p>These changes apply to the shared inventory or rate plan, not to a single OTA. Use Channel Minimum Stays above for OTA-specific rules.</p>
                 <p class="category">Manage daily PMS inventory, prices and booking restrictions. Saved changes are persisted locally and synchronized to connected channels.</p>
 
                 @if (session('success'))

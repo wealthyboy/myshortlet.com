@@ -4,6 +4,9 @@ namespace App\Http\Controllers\Admin\Channex;
 
 use App\Http\Controllers\Controller;
 use App\Jobs\ProcessChannexAriOutbox;
+use App\Jobs\NotifyChannexProReservationEvent;
+use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use App\Models\Apartment;
 use App\Models\ChannexCertificationLog;
 use App\Models\Property;
@@ -22,7 +25,7 @@ class CertificationController extends Controller
             ->orderBy('name')
             ->get();
 
-        return view('admin.channex.ari_updates', compact('apartments'));
+        return view('admin.channex.ari_updates', compact('apartments') + app(MinimumStayController::class)->panel());
     }
 
     public function queueAriUiBatch(Request $request)
@@ -99,16 +102,22 @@ class CertificationController extends Controller
 
         $scenario = $request->input('scenario') ?: null;
 
-        DB::transaction(function () use ($rows, $scenario) {
+        $sourceId = (string) config('services.channexpro.ari_source_property_id');
+        DB::transaction(function () use ($rows, $scenario, $sourceId) {
             $outboxService = app(AriOutboxService::class);
             $certificationLogService = app(CertificationLogService::class);
             $dailyAriService = app(DailyAriService::class);
 
             $firstPropertyId = null;
             $eventIds = [];
+            $affected = [];
 
             foreach ($rows as $row) {
                 $apartment = Apartment::with('property')->findOrFail((int) $row['apartment_id']);
+                $viaChannexPro = $sourceId !== '' && (string) $apartment->property_id === $sourceId;
+                if ($viaChannexPro && (!config('services.channexpro.events_enabled') || !config('services.channexpro.shared_token'))) {
+                    throw ValidationException::withMessages(['updates' => 'ChannexPro source sync is not configured. No changes were saved.']);
+                }
 
                 $payload = [
                     'date_from' => $row['date_from'],
@@ -117,6 +126,9 @@ class CertificationController extends Controller
 
                 if (! empty($row['rate_plan_id'])) {
                     $ratePlan = $apartment->channexRatePlans()->findOrFail((int) $row['rate_plan_id']);
+                    if ($viaChannexPro && (!$ratePlan->is_active || !$ratePlan->is_default) && $this->hasRestrictionChanges($row)) {
+                        throw ValidationException::withMessages(['updates' => 'ChannexPro only imports the default active rate plan. Select that plan or use availability only.']);
+                    }
                     $payload['rate_plan_id'] = $ratePlan->id;
                 }
 
@@ -145,8 +157,12 @@ class CertificationController extends Controller
                     $payload
                 );
 
-                $event = $outboxService->queueApartmentChange($apartment, $payload, $scenario);
-                $eventIds[] = $event->id;
+                if ($viaChannexPro) {
+                    $affected[] = ['property_id' => $sourceId, 'from' => $payload['date_from'], 'to' => $payload['date_to']];
+                } else {
+                    $event = $outboxService->queueApartmentChange($apartment, $payload, $scenario);
+                    $eventIds[] = $event->id;
+                }
 
                 if (! $firstPropertyId) {
                     $firstPropertyId = (int) $apartment->property_id;
@@ -162,17 +178,27 @@ class CertificationController extends Controller
                 [],
                 [
                     'event_ids' => $eventIds,
+                    'channexpro_windows' => $affected,
                     'updates' => $rows,
                 ],
                 null
             );
 
-            ProcessChannexAriOutbox::dispatch();
+            if ($eventIds) {
+                ProcessChannexAriOutbox::dispatch()->afterCommit();
+            }
+            if ($affected) {
+                NotifyChannexProReservationEvent::dispatch([
+                    'schema' => 'channexpro.source-event.v1', 'event' => 'ari.updated', 'event_id' => (string) Str::uuid(),
+                    'property_id' => $sourceId, 'occurred_at' => now()->toIso8601String(), 'affected' => $affected,
+                ])->onConnection('database')->afterCommit();
+            }
         });
 
         return redirect()->back()->with(
             'success',
-            'ARI updates queued from PMS UI. Task IDs will appear in Channex Certification Logs.'
+            $sourceId === '' ? 'ARI updates queued from PMS UI. Task IDs will appear in Channex Certification Logs.'
+                : 'Shared updates saved and queued. Check ChannexPro for the connected property and Certification Logs for direct Channex updates.'
         );
     }
 
