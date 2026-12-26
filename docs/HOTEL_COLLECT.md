@@ -2,7 +2,7 @@
 
 ## Expedia Collect (staff only)
 
-This is separate from guest checkout. Super Users can open Expedia Collect from the OTA list or booking detail. Older imports with no collection method show Check Expedia Collect. Do not use it for Hotel Collect. Open the matching reservation in Partner Central and enter the exact **Amount to charge Expedia Group** and reservation number. Confirm the virtual card is active and unpaid. The AVM booking total is only an upper bound, not a payout source. Do not enter or store card details in AVM.
+This is separate from guest checkout. The Expedia Collect link appears on Expedia reservations in the OTA list and booking details, including older imports. Only Super Users can start checkout. Do not use it for Hotel Collect. Open the matching reservation in Partner Central and enter the exact **Amount to charge Expedia Group**. AVM supplies the reservation number. Confirm the virtual card is active and unpaid. The AVM booking total is only an upper bound, not a payout source. Do not enter or store card details in AVM.
 
 Run the existing ledger migration below if needed, then apply `database/migrations/2026_12_26_210000_add_expedia_collection_to_ota_payment_requests.php`. Keep `PAYSTACK_EXPEDIA_VCC_ENABLED` false until Paystack confirms the AVM account is authorized for merchant-entered virtual cards via hosted checkout in the payout currency. Set `PAYSTACK_EXPEDIA_VCC_CURRENCIES` to the approved currencies (default USD). If approved, enable the flag and rebuild the configuration cache. The checkout uses the signed-in staff email for payment notices, never the guest email. No additional ChannexPro keys are required.
 

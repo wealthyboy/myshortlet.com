@@ -150,13 +150,13 @@
                            <td class="text-left">{{ $reservation->currency  ?? '₦'}}{{ number_format($reservation->total) }}</td>
 
                            <td class="td-actions ">
-                              @if($reservation->coming_from === 'ota')
-                                 @include('admin.reservations.hotel-collect', ['booking' => $reservation])
-                              @endif
                               @if(!$isCancelled)
                               <span><a href="{{ route('admin.reservations.show',['reservation'=>$reservation->id]) }}" rel="tooltip" class="btn btn-success btn-simple" data-original-title="" title="View">
                                     more details
                                  </a></span>
+                              @if($reservation->coming_from === 'ota' || strcasecmp(trim((string) $reservation->ota_name), 'Expedia') === 0)
+                                 @include('admin.reservations.hotel-collect', ['booking' => $reservation])
+                              @endif
                               <span><a href="{{ route('admin.reservations.edit',['reservation'=>$reservation->id]) }}" rel="tooltip" class="btn btn-primary btn-simple" title="Edit booking">
                                     edit booking
                                  </a></span>

@@ -12,13 +12,17 @@
         @if($errors->any())
             <div class="alert alert-danger">{{ $errors->first() }}</div>
         @endif
-        @if(!$ready)
+        @if(!$canCharge)
+            <p class="text-warning">A Super User must open Paystack for this reservation.</p>
+        @elseif(!$ready)
             <p class="text-warning">The Expedia payment ledger upgrade is required.</p>
         @elseif($payment && $payment->isExpediaCollect() && $payment->status === 'paid')
             <p class="text-success">Paystack verified {{ $payment->currency }} {{ number_format($payment->amount_minor / 100, 2) }}.</p>
         @elseif($payment && (!$payment->isExpediaCollect() || $payment->status !== 'pending'
             || !$payment->expires_at->isFuture() || (int) $payment->issued_by !== (int) auth()->id()))
             <p class="text-warning">A payment record already exists. Check with Finance before charging again.</p>
+        @elseif(!$eligible)
+            <p class="text-warning">This booking is not eligible for an Expedia card charge. Check its collection method and current reservation details.</p>
         @elseif(!$enabled)
             <p class="text-warning">Checkout is disabled. Confirm Paystack authorizes merchant-entered Expedia virtual cards
                 in {{ $stay->currency_code }} for this account before enabling it.</p>
@@ -30,18 +34,15 @@
                 @csrf
                 <input type="hidden" name="revision" value="{{ $stay->channex_last_revision_id }}">
                 <input type="hidden" name="currency" value="{{ $stay->currency_code }}">
-                <div class="form-group">
-                    <label for="expedia-reference">Expedia reference (including EXP-)</label>
-                    <input id="expedia-reference" class="form-control" name="expedia_reference" required autocomplete="off">
-                </div>
+                <input type="hidden" name="expedia_reference" value="{{ $stay->invoice }}">
                 <div class="form-group">
                     <label for="expedia-payout">Amount to charge Expedia Group ({{ $stay->currency_code }})</label>
                     <input id="expedia-payout" class="form-control" name="payout" type="number" min="0.01" step="0.01"
                         value="{{ $payment ? number_format($payment->amount_minor / 100, 2, '.', '') : '' }}" required>
                 </div>
-                <label><input type="checkbox" name="confirmed" value="1" required>
-                    I verified Expedia Collect, the exact payout and currency, and that the virtual card is active and unpaid.</label>
-                <div><button type="submit" class="btn btn-primary">{{ $payment ? 'Resume Paystack checkout' : 'Continue to Paystack' }}</button></div>
+                <div><button type="submit" name="confirmed" value="1" class="btn btn-primary">
+                    {{ $payment ? 'Resume Paystack checkout' : 'Continue to Paystack · Expedia virtual card' }}
+                </button></div>
             </form>
         @endif
         <a href="{{ route('admin.reservations.show', $stay->id) }}">Back to reservation</a>

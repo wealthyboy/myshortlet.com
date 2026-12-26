@@ -21,11 +21,14 @@ class ExpediaCollectController extends Controller
 
     public function review(Request $request, int $reservation, ExpediaCollectPayments $payments)
     {
-        $stay = $this->booking($request, $reservation, $payments);
+        $stay = UserReservation::findOrFail($reservation);
+        abort_unless(strcasecmp(trim((string) $stay->ota_name), 'Expedia') === 0, 404);
+        $canCharge = data_get($request->user(), 'users_permission.permission.name') === 'Super User';
+        $eligible = $payments->eligible($stay);
         $ready = Schema::hasColumn('ota_payment_requests', 'collection_type');
-        $payment = $ready ? $stay->otaPayment : null;
+        $payment = $ready && $canCharge ? $stay->otaPayment : null;
         $enabled = $ready && $payments->enabled($stay) && filter_var($request->user()->email, FILTER_VALIDATE_EMAIL);
-        return response()->view('admin.reservations.expedia-collect', compact('stay', 'payment', 'enabled', 'ready'))
+        return response()->view('admin.reservations.expedia-collect', compact('stay', 'payment', 'enabled', 'ready', 'canCharge', 'eligible'))
             ->header('Cache-Control', 'no-store');
     }
 
@@ -36,7 +39,7 @@ class ExpediaCollectController extends Controller
         $data = $request->validate([
             'expedia_reference' => 'required|string|max:255', 'revision' => 'required|uuid',
             'currency' => 'required|string|size:3', 'payout' => ['required', 'regex:/^[0-9]{1,10}(\.[0-9]{1,2})?$/'],
-            'confirmed' => 'accepted',
+            'confirmed' => data_get($stay->pricing_snapshot, 'channexpro.payment_collect') === 'ota' ? 'sometimes|accepted' : 'accepted',
         ]);
         $staff = $request->user();
         abort_unless(filter_var($staff->email, FILTER_VALIDATE_EMAIL), 422);

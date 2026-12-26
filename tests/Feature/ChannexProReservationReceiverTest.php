@@ -125,6 +125,21 @@ class ChannexProReservationReceiverTest extends TestCase
             'revision' => $stay->channex_last_revision_id, 'confirmed' => 1];
     }
 
+    public function test_expedia_link_is_visible_on_older_bookings_without_a_payment_request(): void
+    {
+        $this->receive($this->payload())->assertOk();
+        $stay = UserReservation::firstOrFail();
+        $stay->channex_last_revision_id = null;
+        $this->expediaStaff('Staff');
+        $html = app('view.engine.resolver')->resolve('blade')->get(
+            resource_path('views/admin/reservations/hotel-collect.blade.php'), ['booking' => $stay]
+        );
+        $this->assertStringContainsString(route('admin.reservations.expedia-collect', $stay->id), $html);
+        $this->assertStringContainsString('Expedia Collect', $html);
+        $this->assertStringNotContainsString('Hotel Collect · Verify', $html);
+        $this->assertStringNotContainsString('Check Expedia Collect', $html);
+    }
+
     public function test_expedia_checkout_needs_approved_account_and_staff_confirmation(): void
     {
         Http::fake();
@@ -147,8 +162,7 @@ class ChannexProReservationReceiverTest extends TestCase
 
     public function test_expedia_checkout_uses_confirmed_payout_and_never_guest_checkout(): void
     {
-        // A legacy import without payment_collect still requires the Expedia attestation.
-        $this->receive($this->payload())->assertOk();
+        $this->receive($this->payload(['payment_collect' => 'ota']))->assertOk();
         $stay = UserReservation::firstOrFail();
         $this->expediaStaff();
         config(['services.paystack.expedia_vcc_enabled' => true]);
@@ -159,7 +173,9 @@ class ChannexProReservationReceiverTest extends TestCase
                 'authorization_url' => $url, 'status' => 'success', 'currency' => 'USD', 'amount' => 18932]]);
         });
         $path = route('admin.reservations.expedia-checkout', $stay->id);
-        $this->post($path, $this->expediaForm($stay))->assertRedirect($url);
+        $form = $this->expediaForm($stay);
+        unset($form['confirmed']);
+        $this->post($path, $form)->assertRedirect($url);
         $this->post($path, $this->expediaForm($stay))->assertRedirect($url);
         $this->post($path, array_replace($this->expediaForm($stay), ['payout' => '199.00']))->assertStatus(409);
         $payment = OtaPaymentRequest::firstOrFail();
@@ -230,7 +246,7 @@ class ChannexProReservationReceiverTest extends TestCase
     public function test_unknown_collection_requires_staff_confirmation_and_cannot_override_ota_collect(): void
     {
         Http::fake();
-        $this->receive($this->payload())->assertOk();
+        $this->receive($this->payload(['ota_name' => 'Booking.com']))->assertOk();
         $this->expediaStaff();
         $stay = UserReservation::firstOrFail();
         $path = route('admin.reservations.save-hotel-collect', $stay->id);

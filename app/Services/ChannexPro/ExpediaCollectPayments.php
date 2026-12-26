@@ -13,7 +13,7 @@ class ExpediaCollectPayments
     {
         $method = data_get($stay->pricing_snapshot, 'channexpro.payment_collect');
         // Older imports did not retain payment_collect. Staff must confirm those in Partner Central.
-        return $stay->coming_from === 'ota' && strcasecmp((string) $stay->ota_name, 'Expedia') === 0
+        return $stay->coming_from === 'ota' && strcasecmp(trim((string) $stay->ota_name), 'Expedia') === 0
             && $stay->status === 'confirmed' && ! $stay->is_cancelled && ! $stay->trashed()
             && in_array($method, ['ota', null], true)
             && filled($stay->channex_last_revision_id)
@@ -42,6 +42,8 @@ class ExpediaCollectPayments
         return DB::transaction(function () use ($stay, $data, $staffId, $staffEmail) {
             $locked = UserReservation::lockForUpdate()->findOrFail($stay->id);
             abort_unless($this->eligible($locked) && $this->enabled($locked), 403);
+            abort_unless(data_get($locked->pricing_snapshot, 'channexpro.payment_collect') === 'ota'
+                || in_array($data['confirmed'] ?? null, [true, 1, '1', 'yes', 'on', 'true'], true), 422);
             abort_unless($data['revision'] === $locked->channex_last_revision_id
                 && $data['currency'] === $locked->currency_code
                 && $data['expedia_reference'] === $locked->invoice, 409, 'Check the current reservation in Partner Central.');

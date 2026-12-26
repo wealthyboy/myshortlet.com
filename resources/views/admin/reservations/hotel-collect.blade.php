@@ -1,15 +1,12 @@
 @php
     $payments = app(\App\Services\ChannexPro\HotelCollectPayments::class);
     $requestPayment = $payments->forAdmin($booking);
+    $expedia = strcasecmp(trim((string) $booking->ota_name), 'Expedia') === 0;
 @endphp
-@if($payments->needsConfirmation($booking))
+@if($expedia)
+    <a class="btn btn-primary btn-sm" href="{{ route('admin.reservations.expedia-collect', $booking->id) }}">Expedia Collect</a>
+@elseif($payments->needsConfirmation($booking))
     <a class="btn btn-success btn-sm" href="{{ route('admin.reservations.confirm-hotel-collect', $booking->id) }}">Hotel Collect · Verify</a>
-@endif
-@if(app(\App\Services\ChannexPro\ExpediaCollectPayments::class)->eligible($booking)
-    && data_get(auth()->user(), 'users_permission.permission.name') === 'Super User')
-    <a class="btn btn-primary btn-sm" href="{{ route('admin.reservations.expedia-collect', $booking->id) }}">
-        {{ data_get($booking->pricing_snapshot, 'channexpro.payment_collect') === 'ota' ? 'Expedia Collect' : 'Check Expedia Collect' }}
-    </a>
 @endif
 @if($requestPayment)
     @if($requestPayment->status === 'paid')
