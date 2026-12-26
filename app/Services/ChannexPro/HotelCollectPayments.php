@@ -16,6 +16,12 @@ class HotelCollectPayments
         if ($stay->wasRecentlyCreated && ($booking['payment_collect'] ?? null) !== 'property') return;
         if (! Schema::hasTable('ota_payment_requests')) return;
         $existing = OtaPaymentRequest::where('user_reservation_id', $stay->id)->lockForUpdate()->first();
+        if ($existing && $existing->isExpediaCollect()) {
+            if ($existing->status === 'pending' && ! app(ExpediaCollectPayments::class)->matches($stay, $existing)) {
+                $existing->update(['status' => 'void']);
+            }
+            return;
+        }
         $enabled = (bool) data_get($property->distribution_profile, 'hotel_collect_enabled', false);
         $email = $booking['guest']['email'] ?? null;
         $eligible = $enabled && ($booking['payment_collect'] ?? null) === 'property'
@@ -48,6 +54,7 @@ class HotelCollectPayments
 
     public function matches(OtaPaymentRequest $payment, UserReservation $stay): bool
     {
+        if ($payment->isExpediaCollect()) return false;
         $profile = $stay->property->distribution_profile ?? [];
         return $stay->coming_from === 'ota' && $stay->status === 'confirmed' && ! $stay->is_cancelled
             && ! $stay->checked && strcasecmp((string) $stay->ota_name, 'Expedia') === 0
@@ -67,6 +74,7 @@ class HotelCollectPayments
         }
         if (! $stay->relationLoaded('otaPayment') && ! Schema::hasTable('ota_payment_requests')) return null;
         $payment = $stay->otaPayment;
+        if ($payment && $payment->isExpediaCollect()) return null;
         if ($payment && in_array($payment->status, ['pending', 'expired'], true) && (! $this->matches($payment, $stay)
             || ! config('services.paystack.secret_key'))) {
             return null;

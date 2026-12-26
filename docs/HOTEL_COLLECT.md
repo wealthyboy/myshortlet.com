@@ -1,5 +1,13 @@
 # ChannexPro hotel-collect payments
 
+## Expedia Collect (staff only)
+
+This is separate from guest checkout. Super Users can open Expedia Collect from the OTA list or booking detail. Older imports with no collection method show Check Expedia Collect. Do not use it for Hotel Collect. Open the matching reservation in Partner Central and enter the exact **Amount to charge Expedia Group** and reservation number. Confirm the virtual card is active and unpaid. The AVM booking total is only an upper bound, not a payout source. Do not enter or store card details in AVM.
+
+Run the existing ledger migration below if needed, then apply `database/migrations/2026_12_26_210000_add_expedia_collection_to_ota_payment_requests.php`. Keep `PAYSTACK_EXPEDIA_VCC_ENABLED` false until Paystack confirms the AVM account is authorized for merchant-entered virtual cards via hosted checkout in the payout currency. Set `PAYSTACK_EXPEDIA_VCC_CURRENCIES` to the approved currencies (default USD). If approved, enable the flag and rebuild the configuration cache. The checkout uses the signed-in staff email for payment notices, never the guest email. No additional ChannexPro keys are required.
+
+Only one request per reservation is allowed. A changed revision, cancellation, expiry or late payment requires reconciliation. Paystack return and signed webhook both verify against Paystack before recording the payment under `pricing_snapshot.expedia_collect`. These actions never mark the guest checked in. Do not reissue or retry a pending transaction without checking Paystack and Partner Central first.
+
 ## Operation
 
 The per-property opt-in is in Admin → Properties → Edit → Channel distribution details. `distribution_profile.hotel_collect_enabled` defaults to false when absent. Saving a legacy form without the field preserves its prior value. No existing property is enabled by this patch.

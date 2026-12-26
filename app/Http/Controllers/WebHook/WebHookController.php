@@ -33,7 +33,8 @@ class WebHookController extends Controller
 
     public function payment(Request $request)
     {
-        if (data_get($request->all(), 'data.metadata.ota_hotel_collect') === true) {
+        if (data_get($request->all(), 'data.metadata.ota_hotel_collect') === true
+            || data_get($request->all(), 'data.metadata.expedia_collect') === true) {
             return app(\App\Http\Controllers\OtaPaymentController::class)->webhook($request);
         }
         if (data_get($request->all(), 'data.metadata.invoice_payment')) {

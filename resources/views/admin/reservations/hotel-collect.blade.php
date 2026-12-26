@@ -2,6 +2,12 @@
     $payments = app(\App\Services\ChannexPro\HotelCollectPayments::class);
     $requestPayment = $payments->forAdmin($booking);
 @endphp
+@if(app(\App\Services\ChannexPro\ExpediaCollectPayments::class)->eligible($booking)
+    && data_get(auth()->user(), 'users_permission.permission.name') === 'Super User')
+    <a class="btn btn-primary btn-sm" href="{{ route('admin.reservations.expedia-collect', $booking->id) }}">
+        {{ data_get($booking->pricing_snapshot, 'channexpro.payment_collect') === 'ota' ? 'Expedia Collect' : 'Check Expedia Collect' }}
+    </a>
+@endif
 @if($requestPayment)
     @if($requestPayment->status === 'paid')
         <span class="text-success">Paystack paid · {{ $requestPayment->currency }} {{ number_format($requestPayment->amount_minor / 100, 2) }}</span>

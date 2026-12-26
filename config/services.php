@@ -28,6 +28,9 @@ return [
         'secret_key' => env('PAYSTACK_SECRET_KEY'),
         'webhook_signing_secret' => env('PAYSTACK_WEBHOOK_SIGNING_SECRET'),
         'hotel_collect_currencies' => explode(',', env('PAYSTACK_HOTEL_COLLECT_CURRENCIES', 'NGN,USD')),
+        // Enable only after Paystack confirms merchant-entered Expedia virtual cards.
+        'expedia_vcc_enabled' => env('PAYSTACK_EXPEDIA_VCC_ENABLED', false),
+        'expedia_vcc_currencies' => explode(',', env('PAYSTACK_EXPEDIA_VCC_CURRENCIES', 'USD')),
         // Values are per individual Paystack charge, in major currency units.
         // Keep these configurable so Finance can change them after Paystack's
         // written confirmation without a code deployment.
