@@ -21,7 +21,7 @@ class OtaPaymentController extends Controller
         if ($payment->isExpediaCollect()) {
             $expedia = app(ExpediaCollectPayments::class);
             abort_unless($staffId && $staffId === (int) $payment->issued_by
-                && $expedia->matches($stay, $payment) && $expedia->enabled($stay), 403);
+                && $expedia->matches($stay, $payment), 403);
         } else {
             abort_unless($staffId === null && app(HotelCollectPayments::class)->matches($payment, $stay), 410);
         }
@@ -56,9 +56,23 @@ class OtaPaymentController extends Controller
             OtaPaymentRequest::whereKey($found->id)->lockForUpdate()->firstOrFail();
             $payment = $this->payable($reference, $staffId);
             $secret = (string) config('services.paystack.secret_key');
-            abort_if($secret === '', 503, 'Payment processing is not configured.');
             $accessCode = null;
             $callback = URL::temporarySignedRoute('ota-payments.return', $payment->expires_at, ['reference' => $reference]);
+            if ($popup && $payment->isExpediaCollect() && $secret === '' && ! $payment->authorization_url) {
+                // Match AVM's invoice checkout. The reference and amount are already frozen in the ledger.
+                $key = config('services.paystack.public_key');
+                abort_unless(filled($key), 503, 'The Paystack public key is missing.');
+                return response()->json([
+                    'inline' => [
+                        'key' => $key, 'email' => $payment->email, 'amount' => $payment->amount_minor,
+                        'currency' => $payment->currency, 'reference' => $payment->reference,
+                        'channels' => ['card'],
+                        'metadata' => ['expedia_collect' => true, 'reservation' => $payment->ota_reference],
+                    ],
+                    'return_url' => $callback.'&reference='.$reference,
+                ])->header('Cache-Control', 'no-store');
+            }
+            abort_if($secret === '' && ! $payment->authorization_url, 503, 'Payment processing is not configured.');
             if (! $payment->authorization_url) {
                 $response = Http::withToken($secret)->withoutRedirecting()->timeout(15)->post('https://api.paystack.co/transaction/initialize', [
                     'reference' => $payment->reference, 'email' => $payment->email,
@@ -138,6 +152,11 @@ class OtaPaymentController extends Controller
         if ($payment->isExpediaCollect()) {
             abort_unless($request->user() && $request->user()->users_permission
                 && (int) $request->user()->id === (int) $payment->issued_by, 403);
+        }
+        if ($payment->isExpediaCollect() && ! filled(config('services.paystack.secret_key')) && $payment->status === 'pending') {
+            // The browser callback is not proof of payment. Leave it pending for reconciliation.
+            return redirect()->route('admin.reservations.expedia-collect', $payment->user_reservation_id)
+                ->with('payment_status', 'unconfirmed');
         }
         $status = $this->verify($payment);
         if ($payment->isExpediaCollect()) {

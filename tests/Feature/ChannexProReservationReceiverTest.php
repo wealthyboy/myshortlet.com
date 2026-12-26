@@ -78,7 +78,7 @@ class ChannexProReservationReceiverTest extends TestCase
         (new \CreateOtaPaymentRequestsTable)->up();
         require_once database_path('migrations/2026_12_26_210000_add_expedia_collection_to_ota_payment_requests.php');
         (new \AddExpediaCollectionToOtaPaymentRequests)->up();
-        config(['services.paystack.expedia_vcc_enabled' => false, 'services.paystack.expedia_vcc_currencies' => ['USD']]);
+        config(['services.paystack.public_key' => 'pk_test_local']);
         config(['services.paystack.expedia_payouts' => ['EXP-123' => [
             'currency' => 'USD', 'amount_minor' => 18932, 'check_in' => '2026-11-01', 'check_out' => '2026-11-03',
         ]]]);
@@ -149,7 +149,6 @@ class ChannexProReservationReceiverTest extends TestCase
         Http::fake();
         $this->receive($this->payload(['payment_collect' => 'ota']))->assertOk();
         $this->expediaStaff();
-        config(['services.paystack.expedia_vcc_enabled' => true]);
         $stay = UserReservation::firstOrFail();
         $path = route('admin.reservations.expedia-collect', $stay->id);
         $this->get($path)->assertOk()->assertSee('Booking summary')->assertSee('Test Guest')
@@ -163,17 +162,13 @@ class ChannexProReservationReceiverTest extends TestCase
         Http::assertNothingSent();
     }
 
-    public function test_expedia_checkout_needs_approved_account_and_staff_confirmation(): void
+    public function test_expedia_checkout_rejects_inconsistent_booking_details(): void
     {
         Http::fake();
         $this->receive($this->payload(['payment_collect' => 'ota']))->assertOk();
         $stay = UserReservation::firstOrFail();
         $path = route('admin.reservations.expedia-checkout', $stay->id);
         $this->expediaStaff('Staff');
-        $this->post($path, $this->expediaForm($stay))->assertForbidden();
-        $this->expediaStaff();
-        $this->post($path, $this->expediaForm($stay))->assertForbidden();
-        config(['services.paystack.expedia_vcc_enabled' => true]);
         $this->postJson($path, array_replace($this->expediaForm($stay), ['confirmed' => 0]))->assertStatus(422);
         $this->postJson($path, array_replace($this->expediaForm($stay), ['payout' => '200.01']))->assertStatus(409);
         $this->post($path, array_replace($this->expediaForm($stay), ['amount_minor' => 20000]))->assertStatus(409);
@@ -184,9 +179,29 @@ class ChannexProReservationReceiverTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_expedia_inline_checkout_without_secret_or_staff_email_remains_unverified(): void
+    {
+        Http::fake();
+        config(['services.paystack.secret_key' => null]);
+        $this->receive($this->payload(['payment_collect' => 'ota']))->assertOk();
+        $this->expediaStaff('Staff');
+        auth()->user()->email = null;
+        $stay = UserReservation::firstOrFail();
+        $this->get(route('admin.reservations.expedia-collect', $stay->id))->assertOk()
+            ->assertSee('Pay with Paystack')->assertDontSee('Paystack is not configured')->assertDontSee('disabled class=', false);
+        $response = $this->postJson(route('admin.reservations.expedia-checkout', $stay->id), $this->expediaForm($stay));
+        $response->assertOk()->assertJsonPath('inline.key', 'pk_test_local')
+            ->assertJsonPath('inline.email', 'payments@avenuemontaigne.ng')
+            ->assertJsonPath('inline.amount', 18932)->assertJsonPath('inline.currency', 'USD');
+        $this->get($response->json('return_url'))->assertRedirect()->assertSessionHas('payment_status', 'unconfirmed');
+        $this->assertSame('pending', OtaPaymentRequest::firstOrFail()->status);
+        $this->assertNull(data_get($stay->fresh()->pricing_snapshot, 'expedia_collect'));
+        Http::assertNothingSent();
+    }
+
     public function test_staff_can_open_expedia_checkout_without_a_preconfigured_payout(): void
     {
-        config(['services.paystack.expedia_payouts' => [], 'services.paystack.expedia_vcc_enabled' => true]);
+        config(['services.paystack.expedia_payouts' => []]);
         $this->receive($this->payload())->assertOk();
         $this->expediaStaff('Staff');
         $stay = UserReservation::firstOrFail();
@@ -212,7 +227,6 @@ class ChannexProReservationReceiverTest extends TestCase
         $this->receive($this->payload(['payment_collect' => 'ota']))->assertOk();
         $stay = UserReservation::firstOrFail();
         $this->expediaStaff('Staff');
-        config(['services.paystack.expedia_vcc_enabled' => true]);
         $url = 'https://checkout.paystack.com/expedia-test';
         Http::fake(function ($request) use ($url) {
             $payment = OtaPaymentRequest::firstOrFail();
@@ -242,7 +256,6 @@ class ChannexProReservationReceiverTest extends TestCase
     public function test_expedia_collect_rejects_hotel_collect_and_invalidates_on_revision(): void
     {
         $this->expediaStaff();
-        config(['services.paystack.expedia_vcc_enabled' => true]);
         $this->receive($this->payload(['payment_collect' => 'property']))->assertOk();
         $stay = UserReservation::firstOrFail();
         $this->post(route('admin.reservations.expedia-checkout', $stay->id), $this->expediaForm($stay))->assertForbidden();

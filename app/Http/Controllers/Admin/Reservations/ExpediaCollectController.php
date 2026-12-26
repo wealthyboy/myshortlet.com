@@ -26,9 +26,8 @@ class ExpediaCollectController extends Controller
         $eligible = $payments->eligible($stay);
         $ready = Schema::hasColumn('ota_payment_requests', 'collection_type');
         $payment = $ready ? $stay->otaPayment : null;
-        $enabled = $ready && $payments->enabled($stay) && filter_var($request->user()->email, FILTER_VALIDATE_EMAIL);
         $amountMinor = $payment && $payment->isExpediaCollect() ? $payment->amount_minor : $payments->verifiedPayout($stay);
-        return response()->view('admin.reservations.expedia-collect', compact('stay', 'payment', 'enabled', 'ready', 'eligible', 'amountMinor'))
+        return response()->view('admin.reservations.expedia-collect', compact('stay', 'payment', 'ready', 'eligible', 'amountMinor'))
             ->header('Cache-Control', 'no-store')->header('Referrer-Policy', 'no-referrer');
     }
 
@@ -43,8 +42,8 @@ class ExpediaCollectController extends Controller
             'confirmed' => data_get($stay->pricing_snapshot, 'channexpro.payment_collect') === 'ota' ? 'sometimes|accepted' : 'accepted',
         ]);
         $staff = $request->user();
-        abort_unless(filter_var($staff->email, FILTER_VALIDATE_EMAIL), 422);
-        $payment = $payments->prepare($stay, $data, $staff->id, $staff->email);
+        $email = filter_var($staff->email, FILTER_VALIDATE_EMAIL) ?: 'payments@avenuemontaigne.ng';
+        $payment = $payments->prepare($stay, $data, $staff->id, $email);
         return $checkout->initializeExpedia($payment->reference, $staff->id, $request->expectsJson());
     }
 }

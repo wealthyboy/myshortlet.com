@@ -43,18 +43,11 @@ class ExpediaCollectPayments
             && $payment->amount_minor > 0 && $payment->amount_minor <= (int) round($stay->total * 100);
     }
 
-    public function enabled(UserReservation $stay): bool
-    {
-        return config('services.paystack.expedia_vcc_enabled') === true
-            && filled(config('services.paystack.secret_key'))
-            && in_array($stay->currency_code, config('services.paystack.expedia_vcc_currencies'), true);
-    }
-
     public function prepare(UserReservation $stay, array $data, int $staffId, string $staffEmail): OtaPaymentRequest
     {
         return DB::transaction(function () use ($stay, $data, $staffId, $staffEmail) {
             $locked = UserReservation::lockForUpdate()->findOrFail($stay->id);
-            abort_unless($this->eligible($locked) && $this->enabled($locked), 403);
+            abort_unless($this->eligible($locked), 403);
             abort_unless(data_get($locked->pricing_snapshot, 'channexpro.payment_collect') === 'ota'
                 || in_array($data['confirmed'] ?? null, [true, 1, '1', 'yes', 'on', 'true'], true), 422);
             abort_unless($data['revision'] === $locked->channex_last_revision_id

@@ -53,13 +53,9 @@
             <p class="text-warning">A payment record already exists. Check with Finance before charging again.</p>
         @elseif(!$eligible)
             <p class="text-warning">This booking is not eligible for an Expedia card charge. Check its collection method and current reservation details.</p>
-        @elseif(!$enabled)
-            <p class="text-warning">Paystack is not configured for this account, currency or staff email.</p>
-            <button type="button" disabled class="btn btn-primary btn-block">Pay with Paystack</button>
+        @elseif(session('payment_status') === 'unconfirmed')
+            <p class="text-warning">Payment submitted. Check the transaction in Paystack before collecting again.</p>
         @else
-            @if(session('payment_status') === 'unconfirmed')
-                <p class="text-warning">Payment not confirmed. Check Paystack before retrying.</p>
-            @endif
             <form id="expedia-checkout" method="post" action="{{ route('admin.reservations.expedia-checkout', $stay->id) }}">
                 @csrf
                 <input type="hidden" name="revision" value="{{ $stay->channex_last_revision_id }}">
@@ -106,16 +102,21 @@
                                 throw new Error();
                             }
                             const checkout = await response.json();
-                            if (!checkout.access_code) {
+                            if (!checkout.access_code && !checkout.inline) {
                                 window.location.assign(checkout.authorization_url);
                                 return;
                             }
                             const popup = new PaystackPop();
-                            popup.resumeTransaction(checkout.access_code, {
+                            const callbacks = {
                                 onSuccess: () => window.location.assign(checkout.return_url),
                                 onCancel: () => { button.disabled = false; message.textContent = 'Checkout closed.'; },
                                 onError: () => { button.disabled = false; message.textContent = 'Check Paystack before retrying.'; }
-                            });
+                            };
+                            if (checkout.inline) {
+                                popup.newTransaction({...checkout.inline, ...callbacks});
+                            } else {
+                                popup.resumeTransaction(checkout.access_code, callbacks);
+                            }
                             message.textContent = '';
                         } catch (error) {
                             button.disabled = false;
