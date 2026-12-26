@@ -9,6 +9,19 @@ use Illuminate\Support\Str;
 
 class ExpediaCollectPayments
 {
+    public function verifiedPayout(UserReservation $stay): ?int
+    {
+        $record = config('services.paystack.expedia_payouts', [])[$stay->invoice] ?? null;
+        if (!is_array($record) || ($record['currency'] ?? null) !== $stay->currency_code
+            || ($record['check_in'] ?? null) !== optional($stay->checkin)->format('Y-m-d')
+            || ($record['check_out'] ?? null) !== optional($stay->checkout)->format('Y-m-d')
+            || !is_int($record['amount_minor'] ?? null) || $record['amount_minor'] < 1
+            || $record['amount_minor'] > (int) round($stay->total * 100)) {
+            return null;
+        }
+        return $record['amount_minor'];
+    }
+
     public function eligible(UserReservation $stay): bool
     {
         $method = data_get($stay->pricing_snapshot, 'channexpro.payment_collect');
@@ -47,10 +60,10 @@ class ExpediaCollectPayments
             abort_unless($data['revision'] === $locked->channex_last_revision_id
                 && $data['currency'] === $locked->currency_code
                 && $data['expedia_reference'] === $locked->invoice, 409, 'Check the current reservation in Partner Central.');
-            $amount = (int) round((float) $data['payout'] * 100);
-            abort_unless($amount > 0 && $amount <= (int) round($locked->total * 100), 422,
-                'The Expedia payout must be positive and cannot exceed the reservation total.');
             $existing = $locked->otaPayment()->lockForUpdate()->first();
+            $amount = $existing ? $existing->amount_minor : $this->verifiedPayout($locked);
+            abort_unless($amount && $amount === (int) $data['amount_minor'], 409,
+                'The verified Expedia payout is missing or has changed. Reload the summary.');
             if ($existing) {
                 abort_unless($this->matches($locked, $existing) && $existing->status === 'pending'
                     && $existing->expires_at->isFuture() && $existing->amount_minor === $amount

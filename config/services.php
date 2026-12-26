@@ -31,6 +31,8 @@ return [
         // Enable only after Paystack confirms merchant-entered Expedia virtual cards.
         'expedia_vcc_enabled' => env('PAYSTACK_EXPEDIA_VCC_ENABLED', false),
         'expedia_vcc_currencies' => explode(',', env('PAYSTACK_EXPEDIA_VCC_CURRENCIES', 'USD')),
+        // Only amounts independently verified in Expedia Partner Central, never the guest total.
+        'expedia_payouts' => json_decode(env('PAYSTACK_EXPEDIA_PAYOUTS', '{}'), true) ?: [],
         // Values are per individual Paystack charge, in major currency units.
         // Keep these configurable so Finance can change them after Paystack's
         // written confirmation without a code deployment.

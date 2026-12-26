@@ -43,20 +43,22 @@ class OtaPaymentController extends Controller
         return $this->start($reference, null);
     }
 
-    public function initializeExpedia(string $reference, int $staffId)
+    public function initializeExpedia(string $reference, int $staffId, bool $popup = false)
     {
-        return $this->start($reference, $staffId);
+        return $this->start($reference, $staffId, $popup);
     }
 
-    private function start(string $reference, ?int $staffId)
+    private function start(string $reference, ?int $staffId, bool $popup = false)
     {
-        return DB::transaction(function () use ($reference, $staffId) {
+        return DB::transaction(function () use ($reference, $staffId, $popup) {
             $found = OtaPaymentRequest::where('reference', $reference)->firstOrFail();
             UserReservation::lockForUpdate()->findOrFail($found->user_reservation_id);
             OtaPaymentRequest::whereKey($found->id)->lockForUpdate()->firstOrFail();
             $payment = $this->payable($reference, $staffId);
             $secret = (string) config('services.paystack.secret_key');
             abort_if($secret === '', 503, 'Payment processing is not configured.');
+            $accessCode = null;
+            $callback = URL::temporarySignedRoute('ota-payments.return', $payment->expires_at, ['reference' => $reference]);
             if (! $payment->authorization_url) {
                 $response = Http::withToken($secret)->withoutRedirecting()->timeout(15)->post('https://api.paystack.co/transaction/initialize', [
                     'reference' => $payment->reference, 'email' => $payment->email,
@@ -65,13 +67,21 @@ class OtaPaymentController extends Controller
                         ? ['expedia_collect' => true, 'reservation' => $payment->ota_reference]
                         : ['ota_hotel_collect' => true],
                     'channels' => ['card'],
-                    'callback_url' => URL::temporarySignedRoute('ota-payments.return', $payment->expires_at, ['reference' => $reference]),
+                    'callback_url' => $callback,
                 ]);
                 abort_unless($response->successful() && $response->json('status') === true
                     && $response->json('data.reference') === $reference, 502, 'Payment initialization failed.');
                 $url = $response->json('data.authorization_url');
                 abort_unless(is_string($url) && Str::startsWith($url, 'https://checkout.paystack.com/'), 502);
                 $payment->update(['authorization_url' => $url]);
+                $accessCode = $response->json('data.access_code');
+            }
+            if ($popup && $payment->isExpediaCollect()) {
+                return response()->json([
+                    'access_code' => $accessCode,
+                    'authorization_url' => $payment->authorization_url,
+                    'return_url' => $callback.'&reference='.$reference,
+                ])->header('Cache-Control', 'no-store');
             }
             return redirect()->away($payment->authorization_url)->header('Referrer-Policy', 'no-referrer');
         });
