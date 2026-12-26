@@ -90,6 +90,7 @@
                <!-- Here you can write extra buttons/actions for the toolbar              -->
             </div>
             <div class="material-datatables">
+               <form id="hotel-collect-renew" method="post">@csrf</form>
                <form action="{{ route('admin.reservations.destroy',['reservation'=>1]) }}" method="post" enctype="multipart/form-data" id="form-apartments">
                   @method('DELETE')
                   @csrf
@@ -149,6 +150,9 @@
                            <td class="text-left">{{ $reservation->currency  ?? '₦'}}{{ number_format($reservation->total) }}</td>
 
                            <td class="td-actions ">
+                              @if($reservation->coming_from === 'ota')
+                                 @include('admin.reservations.hotel-collect', ['booking' => $reservation])
+                              @endif
                               @if(!$isCancelled)
                               <span><a href="{{ route('admin.reservations.show',['reservation'=>$reservation->id]) }}" rel="tooltip" class="btn btn-success btn-simple" data-original-title="" title="View">
                                     more details

@@ -42,5 +42,13 @@
             <textarea id="channel-profile-information" name="distribution_profile[important_information]" class="form-control" rows="3" maxlength="5000">{{ old('distribution_profile.important_information', $channelProfile['important_information'] ?? '') }}</textarea>
             @error('distribution_profile.important_information')<small class="text-danger">{{ $message }}</small>@enderror
         </div>
+        <div class="form-group">
+            <label for="channel-hotel-collect">Hotel Collect · Paystack</label>
+            <select id="channel-hotel-collect" name="distribution_profile[hotel_collect_enabled]" class="form-control">
+                <option value="0">Disabled</option>
+                <option value="1" {{ old('distribution_profile.hotel_collect_enabled', $channelProfile['hotel_collect_enabled'] ?? false) ? 'selected' : '' }}>Allow staff to collect guest payments</option>
+            </select>
+            <small>Only for new or updated Expedia Hotel Collect reservations. Never charge Expedia Collect bookings here.</small>
+        </div>
     </div>
 </div>

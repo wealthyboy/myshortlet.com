@@ -25,6 +25,7 @@ class ChannexProReservationController extends Controller
             'revision_id' => 'required|uuid', 'revision_at' => 'required|date', 'booking_id' => 'required|uuid',
             'property_id' => 'required|integer|min:1', 'reference' => 'required|string|max:255',
             'ota_name' => 'required|string|max:100', 'status' => 'required|in:new,modified,cancelled',
+            'payment_collect' => 'nullable|in:property,ota',
             'currency' => 'required|regex:/^[A-Z]{3}$/', 'amount' => 'required|numeric|min:0',
             'check_in' => 'required|date_format:Y-m-d', 'check_out' => 'required|date_format:Y-m-d|after:check_in',
             'guest' => 'required|array', 'guest.first_name' => 'nullable|string|max:150',

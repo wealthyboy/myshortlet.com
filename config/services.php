@@ -26,6 +26,8 @@ return [
     'paystack' => [
         'public_key' => env('PAYSTACK_PUBLIC_KEY', 'pk_live_c5fd554e0bc5c39d5f8f14b5f2a6263a403b9e55'),
         'secret_key' => env('PAYSTACK_SECRET_KEY'),
+        'webhook_signing_secret' => env('PAYSTACK_WEBHOOK_SIGNING_SECRET'),
+        'hotel_collect_currencies' => explode(',', env('PAYSTACK_HOTEL_COLLECT_CURRENCIES', 'NGN,USD')),
         // Values are per individual Paystack charge, in major currency units.
         // Keep these configurable so Finance can change them after Paystack's
         // written confirmation without a code deployment.

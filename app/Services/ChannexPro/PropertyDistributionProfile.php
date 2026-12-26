@@ -13,6 +13,7 @@ class PropertyDistributionProfile
             return; // Legacy forms must not erase a previously saved profile.
         }
         $rules = [
+            'hotel_collect_enabled' => 'sometimes|boolean',
             'email' => 'nullable|email|max:255', 'phone' => 'nullable|string|max:32',
             'country_code' => 'nullable|alpha|size:2', 'state' => 'nullable|string|max:255',
             'city' => 'nullable|string|max:255', 'zip_code' => 'nullable|string|max:32',
@@ -29,6 +30,10 @@ class PropertyDistributionProfile
         foreach (array_keys($rules) as $field) {
             if (array_key_exists($field, $data['distribution_profile'] ?? [])) {
                 $value = $data['distribution_profile'][$field];
+                if ($field === 'hotel_collect_enabled') {
+                    $profile[$field] = (bool) $value;
+                    continue;
+                }
                 $profile[$field] = is_string($value) ? (trim($value) === '' ? null : trim($value)) : $value;
             }
         }

@@ -5,6 +5,10 @@ namespace Tests\Feature;
 use App\Http\Middleware\Admin;
 use App\Jobs\NotifyChannexProReservationEvent;
 use App\Models\Property;
+use App\Models\OtaPaymentRequest;
+use App\Services\ChannexPro\HotelCollectPayments;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\URL;
 use App\Models\Reservation;
 use App\Models\UserReservation;
 use App\Services\ChannexPro\AriExportService;
@@ -33,7 +37,7 @@ class ChannexProReservationReceiverTest extends TestCase
         Bus::fake(); Mail::fake();
         Schema::create('system_settings', function (Blueprint $t) { $t->id(); });
         Schema::create('properties', function (Blueprint $t) {
-            $t->id(); $t->boolean('allow')->default(true); $t->softDeletes();
+            $t->id(); $t->boolean('allow')->default(true); $t->text('distribution_profile')->nullable(); $t->softDeletes();
         });
         Schema::create('apartments', function (Blueprint $t) {
             $t->id(); $t->integer('property_id'); $t->integer('quantity')->default(1); $t->string('name')->default('Apartment');
@@ -70,6 +74,10 @@ class ChannexProReservationReceiverTest extends TestCase
         });
         require_once database_path('migrations/2026_10_23_150000_create_channexpro_booking_receipts_table.php');
         (new \CreateChannexproBookingReceiptsTable)->up();
+        require_once database_path('migrations/2026_11_27_000000_create_ota_payment_requests_table.php');
+        (new \CreateOtaPaymentRequestsTable)->up();
+        config(['services.paystack.secret_key' => 'sk_test_local', 'services.paystack.hotel_collect_currencies' => ['NGN', 'USD']]);
+        app('events')->forget('composing: *');
         DB::table('properties')->insert([['id' => 20, 'allow' => true], ['id' => 21, 'allow' => true]]);
         DB::table('apartments')->insert([['id' => 58, 'property_id' => 20], ['id' => 59, 'property_id' => 21]]);
         $this->booking = (string) Str::uuid();
@@ -97,6 +105,121 @@ class ChannexProReservationReceiverTest extends TestCase
     {
         $data = app(AriExportService::class)->export(Property::findOrFail(20), Carbon::parse($date), Carbon::parse($date));
         return (int) $data['availability'][0]['availability'];
+    }
+
+    private function hotelCollect(): OtaPaymentRequest
+    {
+        DB::table('properties')->where('id', 20)->update(['distribution_profile' => json_encode(['hotel_collect_enabled' => true])]);
+        $data = $this->payload(['payment_collect' => 'property', 'amount' => 200.45]);
+        $this->receive($data)->assertOk();
+        $this->receive($data)->assertOk();
+        $this->assertSame(1, OtaPaymentRequest::count());
+        return OtaPaymentRequest::firstOrFail();
+    }
+
+    public function test_only_explicit_expedia_hotel_collect_with_opt_in_is_payable(): void
+    {
+        Http::fake();
+        $this->receive($this->payload(['payment_collect' => 'property']))->assertOk();
+        DB::table('properties')->where('id', 20)->update(['distribution_profile' => '{"hotel_collect_enabled":true}']);
+        foreach ([['payment_collect' => 'ota'], [], ['payment_collect' => 'property', 'ota_name' => 'Booking.com']] as $change) {
+            $this->booking = (string) Str::uuid();
+            $this->receive($this->payload($change))->assertOk();
+        }
+        $this->assertSame(0, OtaPaymentRequest::count());
+        Http::assertNothingSent();
+    }
+
+    public function test_hotel_collect_checkout_uses_saved_amount_and_verifies_once(): void
+    {
+        $payment = $this->hotelCollect();
+        $stay = UserReservation::firstOrFail();
+        $link = app(HotelCollectPayments::class)->link($payment);
+        $html = app('view.engine.resolver')->resolve('blade')->get(
+            resource_path('views/admin/reservations/hotel-collect.blade.php'), ['booking' => $stay]
+        );
+        $this->assertStringContainsString('Collect payment', $html);
+        $this->get($link)->assertOk()->assertSee('USD 200.45');
+        $this->get(route('ota-payments.show', $payment->reference))->assertForbidden();
+        $url = 'https://checkout.paystack.com/example';
+        $data = ['reference' => $payment->reference, 'status' => 'success', 'currency' => 'USD', 'amount' => 20045];
+        Http::fake([
+            'api.paystack.co/transaction/initialize' => Http::response(['status' => true, 'data' => $data + ['authorization_url' => $url]]),
+            'api.paystack.co/transaction/verify/*' => Http::response(['status' => true, 'data' => $data]),
+        ]);
+        $action = URL::temporarySignedRoute('ota-payments.initialize', $payment->expires_at, ['reference' => $payment->reference]);
+        $this->post($action, ['amount' => 1, 'currency' => 'NGN'])->assertRedirect($url);
+        $this->post($action)->assertRedirect($url);
+        Http::assertSent(fn ($request) => $request->method() === 'POST' && $request['amount'] === 20045 && $request['currency'] === 'USD');
+        $callback = Http::recorded()->first()[0]['callback_url'];
+        $this->get($callback.'&reference='.$payment->reference)->assertOk()->assertSee('Payment received');
+        $this->assertSame('paid', $payment->fresh()->status);
+        $this->assertSame($payment->reference, data_get($stay->fresh()->pricing_snapshot, 'hotel_collect.reference'));
+        $this->assertFalse((bool) $stay->fresh()->checked);
+        $this->assertSame(1, Reservation::count());
+        $this->post($action)->assertStatus(410);
+        Http::assertSentCount(2);
+    }
+
+    public function test_webhook_requires_signature_and_matching_verification_and_ignores_replays(): void
+    {
+        $payment = $this->hotelCollect();
+        $data = ['reference' => $payment->reference, 'status' => 'success', 'currency' => 'USD', 'amount' => 20045,
+            'metadata' => ['ota_hotel_collect' => true]];
+        $body = json_encode(['event' => 'charge.success', 'data' => $data]);
+        $this->postJson('/webhook/payment', json_decode($body, true))->assertStatus(401);
+        $headers = ['CONTENT_TYPE' => 'application/json', 'HTTP_X_PAYSTACK_SIGNATURE' => hash_hmac('sha512', $body, 'sk_test_local')];
+        Http::fake(['api.paystack.co/transaction/verify/*' => Http::sequence()
+            ->push(['status' => true, 'data' => array_replace($data, ['amount' => 1])])
+            ->push(['status' => true, 'data' => $data])]);
+        $this->call('POST', '/webhook/payment', [], [], [], $headers, $body)->assertStatus(422);
+        $this->assertSame('pending', $payment->fresh()->status);
+        for ($i = 0; $i < 2; $i++) {
+            $this->call('POST', '/webhook/payment', [], [], [], $headers, $body)->assertOk()->assertJson(['status' => 'paid']);
+        }
+        Http::assertSentCount(2);
+    }
+
+    public function test_changed_collection_voids_the_link_and_expired_unused_link_can_be_renewed(): void
+    {
+        Http::fake();
+        $payment = $this->hotelCollect();
+        $payments = app(HotelCollectPayments::class);
+        $payment->update(['expires_at' => now()->subMinute()]);
+        $link = $payments->renew(UserReservation::firstOrFail());
+        $this->get($link)->assertOk();
+        $this->receive($this->payload(['payment_collect' => 'ota', 'status' => 'modified', 'revision_at' => '2026-10-23T16:00:00Z']))->assertOk();
+        $this->assertSame('void', $payment->fresh()->status);
+        $this->get($link)->assertStatus(410);
+        Http::assertNothingSent();
+    }
+
+    public function test_late_payment_for_cancelled_booking_requires_reconciliation(): void
+    {
+        $payment = $this->hotelCollect();
+        $link = app(HotelCollectPayments::class)->link($payment);
+        $this->receive($this->payload(['payment_collect' => 'property', 'status' => 'cancelled',
+            'rooms' => [], 'revision_at' => '2026-10-23T16:00:00Z']))->assertOk();
+        $this->get($link)->assertStatus(410);
+        $data = ['reference' => $payment->reference, 'status' => 'success', 'currency' => 'USD', 'amount' => 20045,
+            'metadata' => ['ota_hotel_collect' => true]];
+        $body = json_encode(['event' => 'charge.success', 'data' => $data]);
+        $headers = ['CONTENT_TYPE' => 'application/json', 'HTTP_X_PAYSTACK_SIGNATURE' => hash_hmac('sha512', $body, 'sk_test_local')];
+        Http::fake(['api.paystack.co/transaction/verify/*' => Http::response(['status' => true, 'data' => $data])]);
+        $this->call('POST', '/webhook/payment', [], [], [], $headers, $body)->assertOk()->assertJson(['status' => 'reconciliation_required']);
+        $this->assertNull(data_get(UserReservation::first()->pricing_snapshot, 'hotel_collect'));
+        $this->assertSame('cancelled', UserReservation::first()->status);
+        $this->assertSame(0, Reservation::count());
+    }
+
+    public function test_initialized_payment_cannot_be_renewed_or_replaced(): void
+    {
+        $payment = $this->hotelCollect();
+        $payment->update(['authorization_url' => 'https://checkout.paystack.com/example', 'expires_at' => now()->subMinute()]);
+        $this->withoutMiddleware(Admin::class);
+        $this->post(route('admin.reservations.collect-payment', $payment->user_reservation_id))->assertStatus(409);
+        $this->assertSame(1, OtaPaymentRequest::count());
+        $this->assertTrue($payment->fresh()->expires_at->isPast());
     }
 
     public function test_confirmed_booking_blocks_nights_not_checkout_and_does_not_fake_a_payment(): void

@@ -37,6 +37,13 @@ Route::post('webhook/channex', 'WebHook\WebHookController@handleChannex')
 Route::post('webhook/payment', 'WebHook\WebHookController@payment')
     ->middleware('throttle:120,1');
 
+Route::get('ota-payments/{reference}', 'OtaPaymentController@show')
+    ->middleware(['signed', 'throttle:30,1'])->name('ota-payments.show');
+Route::post('ota-payments/{reference}', 'OtaPaymentController@initialize')
+    ->middleware(['signed', 'throttle:10,1'])->name('ota-payments.initialize');
+Route::get('ota-payments/{reference}/return', 'OtaPaymentController@returned')
+    ->middleware('throttle:30,1')->name('ota-payments.return');
+
 // OTA guests do not have a storefront account. A temporary signed link lets
 // them add their confirmed stay to Apple/Outlook without exposing bookings.
 Route::get('reservations/{reservation}/calendar', 'Reservation\ReservationCalendarController')
@@ -120,6 +127,8 @@ Route::group(['middleware' => 'admin', 'prefix' => 'admin'], function () {
     Route::get('reservations/apartment-bookings/{apartment:id}', 'Admin\Reservations\ApartmentBookingsController@show')
         ->name('admin.reservations.apartment-bookings.show');
     Route::resource('reservations', 'Admin\Reservations\ReservationsController', ['names' => 'admin.reservations']);
+    Route::post('reservations/{reservation}/collect-payment', 'Admin\Reservations\ReservationsController@renewHotelCollect')
+        ->middleware('throttle:10,1')->name('admin.reservations.collect-payment');
     Route::post('reservations/resendLink', 'Admin\Reservations\ReservationsController@resendLink');
     Route::resource('visits', 'Admin\Visits\VisitsController', ['names' => 'admin.visits']);
     Route::resource('abandoned-carts', 'Admin\AbandonedCarts\AbandonedCartsController', ['names' => 'admin.abandoned_carts']);

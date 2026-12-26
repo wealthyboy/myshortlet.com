@@ -129,6 +129,9 @@ class ReservationsController extends Controller
 			$query->whereDate('created_at', Carbon::today());
 		}
 
+		if ($comingFrom === 'ota' && \Illuminate\Support\Facades\Schema::hasTable('ota_payment_requests')) {
+			$query->with(['otaPayment', 'property']);
+		}
 		$reservations = $query
 			->where('coming_from', $comingFrom)
 			->orderBy('created_at', 'desc')
@@ -507,6 +510,11 @@ class ReservationsController extends Controller
 			->with('success', 'Booking dates updated. Channex availability is being synchronized for the old and new dates.');
 	}
 
+
+	public function renewHotelCollect($id, \App\Services\ChannexPro\HotelCollectPayments $payments)
+	{
+		return redirect()->to($payments->renew(UserReservation::findOrFail($id)));
+	}
 
 	public function show($id)
 	{

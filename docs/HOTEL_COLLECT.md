@@ -4,9 +4,9 @@
 
 The per-property opt-in is in Admin → Properties → Edit → Channel distribution details. `distribution_profile.hotel_collect_enabled` defaults to false when absent. Saving a legacy form without the field preserves its prior value. No existing property is enabled by this patch.
 
-ChannexPro forwards the Channex booking `payment_collect` field. Only an explicit `property` value qualifies; `ota`, missing and unknown values never create a request. The property must opt in and the booking must have a usable guest email, a positive amount and a supported Paystack currency. There is no FX conversion.
+ChannexPro forwards the Channex booking `payment_collect` field. Only Expedia reservations with an explicit `property` value qualify; `ota`, missing and unknown values never create a request. The property must opt in and the booking must have a usable guest email, a positive amount and a supported Paystack currency. There is no FX conversion. Set PAYSTACK_HOTEL_COLLECT_CURRENCIES to the currencies enabled on the AVM merchant account (default NGN,USD). Confirm USD is supported before use.
 
-AVM imports the OTA reservation normally and creates a separate, unique payment request for the existing stay. Staff can copy its temporary signed URL from the reservation detail screen. No payment email is sent by this workflow. The guest opens that URL and explicitly presses Pay with Paystack. Initialization uses the persisted reference, amount and currency, never values submitted by the guest. Repeated initialization reuses the saved authorization URL.
+AVM imports the OTA reservation normally and creates a separate, unique payment request for the existing stay. Staff use Collect payment in the OTA list or reservation details. No payment email is sent. The guest presses Pay with Paystack and enters their own card details on Paystack. Initialization uses the persisted reference, amount and currency, never values submitted by the guest. Repeated initialization reuses the saved authorization URL. Only an expired, unused link can be renewed by staff. If Paystack checkout was already initialized, reconcile before accepting any other payment.
 
 A signed charge.success webhook verifies the persisted reference, exact minor-unit amount and currency before recording payment. Payment is stored in the request ledger and reservation pricing snapshot; it neither creates a second stay nor checks the guest in. Both legacy X-Paystack-Signature and the timestamped Paystack-Signature are supported. The latter requires PAYSTACK_WEBHOOK_SIGNING_SECRET and rejects events older/newer than five minutes. A present but invalid modern signature never falls back to a legacy signature.
 
@@ -25,7 +25,7 @@ php artisan optimize:clear
 
 The existing distribution_profile property migration must already be applied. Existing Paystack secret configuration is reused. If the account uses timestamped signatures, configure PAYSTACK_WEBHOOK_SIGNING_SECRET. Keep the existing /webhook/payment endpoint configured. The scheduler must run every minute for expiry processing; checkout also enforces the deadline independently.
 
-Then deploy ChannexPro's normalizer update. Do not enable any property as part of deployment. No Channex channel settings or live inventory operations are required for this feature.
+ChannexPro already forwards the collection method. No Paystack secrets are needed there. Enable the property only after the AVM migration and configuration checks. Old bookings without a collection method cannot be assumed to be Hotel Collect.
 
 ## Isolated verification
 
@@ -42,6 +42,6 @@ HOTEL_COLLECT_FIXTURE=/absolute/scratch/hotel-collect-booking.json php vendor/bi
 
 Without HOTEL_COLLECT_FIXTURE, both suites remain independently runnable; AVM uses its equivalent synthetic payload. Bridge delivery/ARI/ACK are HTTP fakes, and AVM receives the captured payload through its actual authenticated receiver route. Guest checkout and success/expiry webhook requests use actual application routes with fake Paystack responses. Browser interaction and real OTA/Paystack services are not part of this test.
 
-Verified locally: ChannexPro ChannelBookingBridgeTest (25 tests / 110 assertions), AVM receiver and property profile suites (23 tests / 217 assertions). Covers successful and repeated webhook fulfillment, expiry, late-charge reconciliation, signatures and replay rejection, cancellation and modified-booking invalidation, default-off and property scoping, duplicate revisions, guest payment page rendering, and unchanged inventory during payment/expiry.
+The AVM receiver tests exercise the signed checkout, Paystack verification on return and webhook, amount mismatches, duplicate notifications, default-off, renewal and collection changes. No real payment is made.
 
 Reference contracts: https://docs.channex.io/api-v.1-documentation/bookings-collection and https://paystack.com/docs/payments/webhooks/ and https://paystack.com/docs/api/transaction/.

@@ -109,6 +109,10 @@
                   </p>
                </div>
                <div class="col-sm-4 text-right">
+                  <form method="post" id="hotel-collect-renew">
+                     @csrf
+                     @include('admin.reservations.hotel-collect', ['booking' => $user_reservation])
+                  </form>
                   @if(!$user_reservation->is_cancelled)
                   <a href="{{ route('admin.reservations.edit', ['reservation' => $user_reservation->id]) }}" class="btn btn-rose">
                      <i class="material-icons">edit_calendar</i> Edit booking

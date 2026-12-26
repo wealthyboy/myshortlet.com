@@ -103,6 +103,11 @@ class UserReservation extends Model
         return $this->belongsTo(Property::class);
     }
 
+    public function otaPayment()
+    {
+        return $this->hasOne(OtaPaymentRequest::class);
+    }
+
 
     public function user()
     {

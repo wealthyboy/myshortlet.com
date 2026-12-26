@@ -68,6 +68,7 @@ class ReceiveChannelReservation
                         'booking_id' => $data['booking_id'], 'revision_id' => $data['revision_id'],
                         'revision_at' => $data['revision_at'], 'reference' => $data['reference'],
                         'ota_name' => $data['ota_name'],
+                        'payment_collect' => $data['payment_collect'] ?? null,
                     ];
                     $header->fill([
                         'property_id' => $property->id, 'guest_user_id' => $guest->id,
@@ -87,6 +88,7 @@ class ReceiveChannelReservation
                         $header->restore();
                     }
                     $header->save();
+                    app(HotelCollectPayments::class)->sync($property, $header, $data);
 
                     // Soft-delete only this booking's old room lines. Other stays
                     // and manual blocks continue to determine sellable capacity.
