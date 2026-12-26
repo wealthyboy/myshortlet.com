@@ -28,8 +28,8 @@ return [
         'secret_key' => env('PAYSTACK_SECRET_KEY'),
         'webhook_signing_secret' => env('PAYSTACK_WEBHOOK_SIGNING_SECRET'),
         'hotel_collect_currencies' => explode(',', env('PAYSTACK_HOTEL_COLLECT_CURRENCIES', 'NGN,USD')),
-        // Enable only after Paystack confirms merchant-entered Expedia virtual cards.
-        'expedia_vcc_enabled' => env('PAYSTACK_EXPEDIA_VCC_ENABLED', false),
+        // The existing Paystack checkout handles card entry and authorization. Preserve explicit opt-outs.
+        'expedia_vcc_enabled' => env('PAYSTACK_EXPEDIA_VCC_ENABLED', true),
         'expedia_vcc_currencies' => explode(',', env('PAYSTACK_EXPEDIA_VCC_CURRENCIES', 'USD')),
         // Only amounts independently verified in Expedia Partner Central, never the guest total.
         'expedia_payouts' => json_decode(env('PAYSTACK_EXPEDIA_PAYOUTS', '{}'), true) ?: [],

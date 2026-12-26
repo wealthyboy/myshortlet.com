@@ -136,7 +136,7 @@ class OtaPaymentController extends Controller
         abort_unless(URL::hasValidSignature($signed), 403);
         $payment = OtaPaymentRequest::where('reference', $reference)->firstOrFail();
         if ($payment->isExpediaCollect()) {
-            abort_unless(data_get($request->user(), 'users_permission.permission.name') === 'Super User'
+            abort_unless($request->user() && $request->user()->users_permission
                 && (int) $request->user()->id === (int) $payment->issued_by, 403);
         }
         $status = $this->verify($payment);

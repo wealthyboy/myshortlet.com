@@ -61,9 +61,12 @@ class ExpediaCollectPayments
                 && $data['currency'] === $locked->currency_code
                 && $data['expedia_reference'] === $locked->invoice, 409, 'Check the current reservation in Partner Central.');
             $existing = $locked->otaPayment()->lockForUpdate()->first();
-            $amount = $existing ? $existing->amount_minor : $this->verifiedPayout($locked);
-            abort_unless($amount && $amount === (int) $data['amount_minor'], 409,
-                'The verified Expedia payout is missing or has changed. Reload the summary.');
+            $saved = $existing ? $existing->amount_minor : $this->verifiedPayout($locked);
+            // A missing payout must be supplied from Partner Central, never inferred from the booking total.
+            $manual = filled($data['payout'] ?? null);
+            $amount = $manual ? (int) round((float) $data['payout'] * 100) : (int) ($data['amount_minor'] ?? 0);
+            abort_unless($saved ? $amount === $saved : $manual, 409, 'Reload the summary and check the Expedia payout.');
+            abort_unless($amount > 0 && $amount <= (int) round($locked->total * 100), 422, 'Invalid Expedia payout.');
             if ($existing) {
                 abort_unless($this->matches($locked, $existing) && $existing->status === 'pending'
                     && $existing->expires_at->isFuture() && $existing->amount_minor === $amount

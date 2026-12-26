@@ -157,7 +157,8 @@ class ChannexProReservationReceiverTest extends TestCase
             ->assertDontSee('name="payout"', false);
         $this->assertSame(0, OtaPaymentRequest::count());
         config(['services.paystack.expedia_payouts.EXP-123.check_in' => '2026-11-02']);
-        $this->get($path)->assertOk()->assertSee('Awaiting verified payout')->assertDontSee('Pay with Paystack');
+        $this->get($path)->assertOk()->assertSee('Pay with Paystack')->assertSee('name="payout"', false)
+            ->assertDontSee('Awaiting verified payout')->assertDontSee('Super User');
         $this->post(route('admin.reservations.expedia-checkout', $stay->id), $this->expediaForm($stay))->assertStatus(409);
         Http::assertNothingSent();
     }
@@ -174,7 +175,7 @@ class ChannexProReservationReceiverTest extends TestCase
         $this->post($path, $this->expediaForm($stay))->assertForbidden();
         config(['services.paystack.expedia_vcc_enabled' => true]);
         $this->postJson($path, array_replace($this->expediaForm($stay), ['confirmed' => 0]))->assertStatus(422);
-        $this->postJson($path, array_replace($this->expediaForm($stay), ['payout' => '200.01']))->assertStatus(422);
+        $this->postJson($path, array_replace($this->expediaForm($stay), ['payout' => '200.01']))->assertStatus(409);
         $this->post($path, array_replace($this->expediaForm($stay), ['amount_minor' => 20000]))->assertStatus(409);
         $this->post($path, array_replace($this->expediaForm($stay), ['expedia_reference' => 'EXP-99']))->assertStatus(409);
         $this->post($path, array_replace($this->expediaForm($stay), ['currency' => 'NGN']))->assertStatus(409);
@@ -183,11 +184,34 @@ class ChannexProReservationReceiverTest extends TestCase
         Http::assertNothingSent();
     }
 
+    public function test_staff_can_open_expedia_checkout_without_a_preconfigured_payout(): void
+    {
+        config(['services.paystack.expedia_payouts' => [], 'services.paystack.expedia_vcc_enabled' => true]);
+        $this->receive($this->payload())->assertOk();
+        $this->expediaStaff('Staff');
+        $stay = UserReservation::firstOrFail();
+        $path = route('admin.reservations.expedia-checkout', $stay->id);
+        $this->get(route('admin.reservations.expedia-collect', $stay->id))->assertOk()
+            ->assertSee('Pay with Paystack')->assertDontSee('Super User')->assertDontSee('Awaiting verified payout');
+        $form = $this->expediaForm($stay);
+        unset($form['amount_minor']);
+        $this->postJson($path, $form)->assertStatus(422);
+        $this->postJson($path, $form + ['payout' => '200.01'])->assertStatus(422);
+        Http::fake(function ($request) {
+            return Http::response(['status' => true, 'data' => ['reference' => OtaPaymentRequest::firstOrFail()->reference,
+                'authorization_url' => 'https://checkout.paystack.com/expedia-test', 'access_code' => 'test-access']]);
+        });
+        $this->postJson($path, $form + ['payout' => '189.32'])->assertOk()->assertJson(['access_code' => 'test-access']);
+        $this->postJson($path, $form + ['payout' => '190.00'])->assertStatus(409);
+        Http::assertSentCount(1);
+        Http::assertSent(fn ($request) => $request['amount'] === 18932);
+    }
+
     public function test_expedia_checkout_uses_confirmed_payout_and_never_guest_checkout(): void
     {
         $this->receive($this->payload(['payment_collect' => 'ota']))->assertOk();
         $stay = UserReservation::firstOrFail();
-        $this->expediaStaff();
+        $this->expediaStaff('Staff');
         config(['services.paystack.expedia_vcc_enabled' => true]);
         $url = 'https://checkout.paystack.com/expedia-test';
         Http::fake(function ($request) use ($url) {
