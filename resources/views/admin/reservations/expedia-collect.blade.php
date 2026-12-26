@@ -37,7 +37,7 @@
         </table>
         @if($amountMinor)
         <div class="text-center" style="padding:18px;background:#f8f5f4;border-radius:10px;margin-bottom:18px">
-            <div>Amount to charge Expedia Group</div>
+            <div>{{ $payment ? 'Recorded charge' : 'Expedia payout' }}</div>
             <strong style="font-size:26px">{{ $stay->currency_code.' '.number_format($amountMinor / 100, 2) }}</strong>
         </div>
         @endif
@@ -65,6 +65,11 @@
                 <input type="hidden" name="expedia_reference" value="{{ $stay->invoice }}">
                 <input type="hidden" name="amount_minor" value="{{ $amountMinor }}">
                 <input type="hidden" name="confirmed" value="1">
+                <label for="charge-amount">Amount to charge ({{ $stay->currency_code }})</label>
+                <input id="charge-amount" name="payout" type="number" inputmode="decimal" required
+                    min="0.01" step="0.01" max="{{ number_format($amountMinor / 100, 2, '.', '') }}"
+                    value="{{ number_format($amountMinor / 100, 2, '.', '') }}"{{ $payment ? ' readonly' : '' }}
+                    style="display:block;width:100%;box-sizing:border-box;padding:12px;border:1px solid #c5bdb6;border-radius:8px;margin:6px 0 18px;font-size:20px">
                 <button type="submit" class="btn btn-primary btn-block">Pay with Paystack</button>
                 <p class="text-muted text-center">Expedia virtual card</p>
                 <p id="payment-message" role="status" aria-live="polite"></p>
@@ -82,8 +87,10 @@
                         button.disabled = true;
                         message.textContent = 'Opening Paystack…';
                         try {
+                            const data = new FormData(form);
+                            form.elements.payout.readOnly = true;
                             const response = await fetch(form.action, {
-                                method: 'POST', body: new FormData(form), headers: {Accept: 'application/json'}
+                                method: 'POST', body: data, headers: {Accept: 'application/json'}
                             });
                             if (!response.ok) throw new Error();
                             const checkout = await response.json();

@@ -4,7 +4,7 @@
 
 This is separate from guest checkout. The Expedia Collect link opens the booking summary for signed-in AVM administrators. Only the administrator who started a payment can resume it. Do not use it for Hotel Collect. Confirm the virtual card is active and unpaid. The AVM booking total is only an upper bound, not a payout source. Do not enter or store card details in AVM.
 
-Pay with Paystack opens the card popup using the saved **Amount to charge Expedia Group** from Partner Central. The first checkout locks that amount. `PAYSTACK_EXPEDIA_PAYOUTS` entries use integer minor units, for example `PAYSTACK_EXPEDIA_PAYOUTS='{"EXP-123":{"currency":"USD","amount_minor":18932,"check_in":"2026-11-01","check_out":"2026-11-03"}}'`. The reservation number, dates and currency must match.
+Pay with Paystack opens the card popup using the saved **Amount to charge Expedia Group** from Partner Central. Staff may lower the charge before checkout. The first checkout locks the chosen amount. `PAYSTACK_EXPEDIA_PAYOUTS` entries use integer minor units, for example `PAYSTACK_EXPEDIA_PAYOUTS='{"EXP-123":{"currency":"USD","amount_minor":18932,"check_in":"2026-11-01","check_out":"2026-11-03"}}'`. The reservation number, dates and currency must match.
 
 Run the existing ledger migration below if needed, then apply `database/migrations/2026_12_26_210000_add_expedia_collection_to_ota_payment_requests.php`. Paystack handles the card and currency authorization. The checkout uses the signed-in staff email or the existing AVM invoice email, never the guest email. The popup uses the same public key as AVM invoices. Payments remain pending until verified server-side; check the Paystack dashboard and reconcile before retrying. No additional ChannexPro keys are required.
 

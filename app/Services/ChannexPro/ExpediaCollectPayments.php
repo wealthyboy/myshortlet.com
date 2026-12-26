@@ -55,10 +55,11 @@ class ExpediaCollectPayments
                 && $data['expedia_reference'] === $locked->invoice, 409, 'Check the current reservation in Partner Central.');
             $existing = $locked->otaPayment()->lockForUpdate()->first();
             $saved = $existing ? $existing->amount_minor : $this->verifiedPayout($locked);
-            // A missing payout must be supplied from Partner Central, never inferred from the booking total.
-            $manual = filled($data['payout'] ?? null);
-            $amount = $manual ? (int) round((float) $data['payout'] * 100) : (int) ($data['amount_minor'] ?? 0);
-            abort_unless($saved ? $amount === $saved : $manual, 409, 'Reload the summary and check the Expedia payout.');
+            // The displayed ceiling must still match the server record. Only the first checkout may choose less.
+            $displayed = (int) ($data['amount_minor'] ?? 0);
+            abort_unless($saved && $displayed === $saved, 409, 'Reload the summary and check the Expedia payout.');
+            $amount = filled($data['payout'] ?? null) ? (int) round((float) $data['payout'] * 100) : $displayed;
+            abort_unless($amount <= $saved, 409, 'The charge cannot exceed the Expedia payout.');
             abort_unless($amount > 0 && $amount <= (int) round($locked->total * 100), 422, 'Invalid Expedia payout.');
             if ($existing) {
                 abort_unless($this->matches($locked, $existing) && $existing->status === 'pending'
