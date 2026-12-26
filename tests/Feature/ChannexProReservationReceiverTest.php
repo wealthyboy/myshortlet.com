@@ -209,16 +209,43 @@ class ChannexProReservationReceiverTest extends TestCase
         return OtaPaymentRequest::firstOrFail();
     }
 
-    public function test_only_explicit_expedia_hotel_collect_with_opt_in_is_payable(): void
+    public function test_hotel_collect_is_enabled_by_default_but_respects_opt_out_and_ota_collect(): void
     {
         Http::fake();
+        DB::table('properties')->where('id', 20)->update(['distribution_profile' => '{"hotel_collect_enabled":false}']);
         $this->receive($this->payload(['payment_collect' => 'property']))->assertOk();
-        DB::table('properties')->where('id', 20)->update(['distribution_profile' => '{"hotel_collect_enabled":true}']);
-        foreach ([['payment_collect' => 'ota'], [], ['payment_collect' => 'property', 'ota_name' => 'Booking.com']] as $change) {
+        DB::table('properties')->where('id', 20)->update(['distribution_profile' => null]);
+        foreach ([['payment_collect' => 'ota'], []] as $change) {
             $this->booking = (string) Str::uuid();
             $this->receive($this->payload($change))->assertOk();
         }
         $this->assertSame(0, OtaPaymentRequest::count());
+        $this->booking = (string) Str::uuid();
+        $this->receive($this->payload(['payment_collect' => 'property', 'ota_name' => 'Booking.com']))->assertOk();
+        $this->assertSame(1, OtaPaymentRequest::count());
+        $this->assertNotNull(app(HotelCollectPayments::class)->forAdmin(UserReservation::where('external_id', $this->booking)->firstOrFail()));
+        Http::assertNothingSent();
+    }
+
+    public function test_unknown_collection_requires_staff_confirmation_and_cannot_override_ota_collect(): void
+    {
+        Http::fake();
+        $this->receive($this->payload())->assertOk();
+        $this->expediaStaff();
+        $stay = UserReservation::firstOrFail();
+        $path = route('admin.reservations.save-hotel-collect', $stay->id);
+        $form = ['reference' => $stay->invoice, 'revision' => $stay->channex_last_revision_id, 'confirmed' => 1];
+        $this->postJson($path, array_replace($form, ['confirmed' => 0]))->assertStatus(422);
+        $this->post($path, array_replace($form, ['reference' => 'EXP-456']))->assertStatus(409);
+        $this->assertSame(0, OtaPaymentRequest::count());
+        $this->post($path, $form)->assertRedirect();
+        $payment = OtaPaymentRequest::firstOrFail();
+        $this->assertSame(8, data_get($stay->fresh()->pricing_snapshot, 'hotel_collect_confirmation.staff_id'));
+        $this->get(app(HotelCollectPayments::class)->link($payment))->assertOk()->assertSee('USD 200.00');
+        $this->post($path, $form)->assertStatus(409);
+        $this->receive($this->payload(['payment_collect' => 'ota', 'status' => 'modified', 'revision_at' => '2026-10-23T16:00:00Z']))->assertOk();
+        $this->assertSame('void', $payment->fresh()->status);
+        $this->post($path, array_replace($form, ['revision' => $stay->fresh()->channex_last_revision_id]))->assertStatus(409);
         Http::assertNothingSent();
     }
 

@@ -129,6 +129,10 @@ Route::group(['middleware' => 'admin', 'prefix' => 'admin'], function () {
     Route::resource('reservations', 'Admin\Reservations\ReservationsController', ['names' => 'admin.reservations']);
     Route::post('reservations/{reservation}/collect-payment', 'Admin\Reservations\ReservationsController@renewHotelCollect')
         ->middleware('throttle:10,1')->name('admin.reservations.collect-payment');
+    Route::get('reservations/{reservation}/hotel-collect', 'Admin\Reservations\ReservationsController@reviewHotelCollect')
+        ->name('admin.reservations.confirm-hotel-collect');
+    Route::post('reservations/{reservation}/hotel-collect', 'Admin\Reservations\ReservationsController@confirmHotelCollect')
+        ->middleware('throttle:10,1')->name('admin.reservations.save-hotel-collect');
     Route::get('reservations/{reservation}/expedia-collect', 'Admin\Reservations\ExpediaCollectController@review')
         ->name('admin.reservations.expedia-collect');
     Route::post('reservations/{reservation}/expedia-collect', 'Admin\Reservations\ExpediaCollectController@checkout')

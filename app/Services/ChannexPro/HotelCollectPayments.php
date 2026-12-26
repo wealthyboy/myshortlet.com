@@ -11,6 +11,46 @@ use Illuminate\Support\Facades\Schema;
 
 class HotelCollectPayments
 {
+    public function enabled(Property $property): bool
+    {
+        return (bool) data_get($property->distribution_profile, 'hotel_collect_enabled', true);
+    }
+
+    public function needsConfirmation(UserReservation $stay): bool
+    {
+        return $stay->coming_from === 'ota' && $stay->status === 'confirmed' && ! $stay->is_cancelled
+            && ! $stay->checked && filled($stay->invoice) && filled($stay->channex_last_revision_id)
+            && data_get($stay->pricing_snapshot, 'channexpro.payment_collect') === null
+            && ! data_get($stay->pricing_snapshot, 'hotel_collect.reference')
+            && ! data_get($stay->pricing_snapshot, 'expedia_collect.reference')
+            && $stay->property && $this->enabled($stay->property)
+            && config('services.paystack.secret_key') && Schema::hasTable('ota_payment_requests')
+            && ! $stay->otaPayment;
+    }
+
+    public function confirm(UserReservation $stay, string $reference, string $revision, int $staffId): string
+    {
+        return DB::transaction(function () use ($stay, $reference, $revision, $staffId) {
+            $locked = UserReservation::lockForUpdate()->findOrFail($stay->id);
+            abort_unless($this->needsConfirmation($locked) && $locked->invoice === $reference
+                && $locked->channex_last_revision_id === $revision, 409, 'Recheck the current booking and payment status.');
+            $snapshot = $locked->pricing_snapshot;
+            $snapshot['channexpro']['payment_collect'] = 'property';
+            $snapshot['hotel_collect_confirmation'] = ['staff_id' => $staffId, 'revision' => $revision, 'at' => now()->toIso8601String()];
+            UserReservation::withoutEvents(function () use ($locked, $snapshot) {
+                $locked->update(['pricing_snapshot' => $snapshot]);
+            });
+            $this->sync($locked->property, $locked, [
+                'payment_collect' => 'property', 'ota_name' => $locked->ota_name, 'status' => 'confirmed',
+                'amount' => $locked->total, 'currency' => $locked->currency_code,
+                'guest' => ['email' => optional($locked->guest_user)->email],
+            ]);
+            $payment = $locked->otaPayment()->first();
+            abort_unless($payment && $this->matches($payment, $locked), 422, 'Check the guest email, amount and currency.');
+            return $this->link($payment);
+        });
+    }
+
     public function sync(Property $property, UserReservation $stay, array $booking): void
     {
         if ($stay->wasRecentlyCreated && ($booking['payment_collect'] ?? null) !== 'property') return;
@@ -22,10 +62,10 @@ class HotelCollectPayments
             }
             return;
         }
-        $enabled = (bool) data_get($property->distribution_profile, 'hotel_collect_enabled', false);
+        $enabled = $this->enabled($property);
         $email = $booking['guest']['email'] ?? null;
         $eligible = $enabled && ($booking['payment_collect'] ?? null) === 'property'
-            && strcasecmp($booking['ota_name'], 'Expedia') === 0 && ! $stay->checked
+            && ! $stay->checked
             && $booking['status'] !== 'cancelled' && filter_var($email, FILTER_VALIDATE_EMAIL)
             && ! Str::endsWith(strtolower((string) $email), '.invalid')
             && in_array($booking['currency'], config('services.paystack.hotel_collect_currencies'), true)
@@ -55,11 +95,10 @@ class HotelCollectPayments
     public function matches(OtaPaymentRequest $payment, UserReservation $stay): bool
     {
         if ($payment->isExpediaCollect()) return false;
-        $profile = $stay->property->distribution_profile ?? [];
         return $stay->coming_from === 'ota' && $stay->status === 'confirmed' && ! $stay->is_cancelled
-            && ! $stay->checked && strcasecmp((string) $stay->ota_name, 'Expedia') === 0
+            && ! $stay->checked
             && data_get($stay->pricing_snapshot, 'channexpro.payment_collect') === 'property'
-            && data_get($profile, 'hotel_collect_enabled', false)
+            && $stay->property && $this->enabled($stay->property)
             && $payment->currency === $stay->currency_code
             && in_array($payment->currency, config('services.paystack.hotel_collect_currencies'), true)
             && $payment->amount_minor === (int) round((float) $stay->total * 100)
@@ -68,8 +107,7 @@ class HotelCollectPayments
 
     public function forAdmin(UserReservation $stay): ?OtaPaymentRequest
     {
-        if (data_get($stay->pricing_snapshot, 'channexpro.payment_collect') !== 'property'
-            || strcasecmp((string) $stay->ota_name, 'Expedia') !== 0) {
+        if (data_get($stay->pricing_snapshot, 'channexpro.payment_collect') !== 'property') {
             return null;
         }
         if (! $stay->relationLoaded('otaPayment') && ! Schema::hasTable('ota_payment_requests')) return null;

@@ -511,6 +511,19 @@ class ReservationsController extends Controller
 	}
 
 
+	public function reviewHotelCollect($id, \App\Services\ChannexPro\HotelCollectPayments $payments)
+	{
+		$booking = UserReservation::findOrFail($id);
+		abort_unless($payments->needsConfirmation($booking), 403);
+		return view('admin.reservations.confirm-hotel-collect', compact('booking'));
+	}
+
+	public function confirmHotelCollect(Request $request, $id, \App\Services\ChannexPro\HotelCollectPayments $payments)
+	{
+		$data = $request->validate(['reference' => 'required|string|max:255', 'revision' => 'required|uuid', 'confirmed' => 'accepted']);
+		return redirect()->to($payments->confirm(UserReservation::findOrFail($id), $data['reference'], $data['revision'], $request->user()->id));
+	}
+
 	public function renewHotelCollect($id, \App\Services\ChannexPro\HotelCollectPayments $payments)
 	{
 		return redirect()->to($payments->renew(UserReservation::findOrFail($id)));

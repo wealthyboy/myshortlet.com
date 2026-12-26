@@ -46,9 +46,9 @@
             <label for="channel-hotel-collect">Hotel Collect · Paystack</label>
             <select id="channel-hotel-collect" name="distribution_profile[hotel_collect_enabled]" class="form-control">
                 <option value="0">Disabled</option>
-                <option value="1" {{ old('distribution_profile.hotel_collect_enabled', $channelProfile['hotel_collect_enabled'] ?? false) ? 'selected' : '' }}>Allow staff to collect guest payments</option>
+                <option value="1" {{ old('distribution_profile.hotel_collect_enabled', $channelProfile['hotel_collect_enabled'] ?? true) ? 'selected' : '' }}>Allow staff to collect guest payments</option>
             </select>
-            <small>Only for new or updated Expedia Hotel Collect reservations. Never charge Expedia Collect bookings here.</small>
+            <small>Default for OTA bookings the property collects. Confirm unknown payment methods before charging. Never use this for OTA Collect.</small>
         </div>
     </div>
 </div>

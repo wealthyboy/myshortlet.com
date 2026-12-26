@@ -7,7 +7,7 @@
 <h1>Payment needs confirmation</h1><p>Please contact the property before trying again. Do not pay twice.</p>
 @else
 <h1>Pay for your stay</h1>
-<p>Expedia · Hotel Collect. The guest pays the property directly. Only the cardholder should enter card details on Paystack.</p>
+<p>Hotel Collect. The guest pays the property directly. Only the cardholder should enter card details on Paystack.</p>
 <p>{{ $payment->currency }} {{ number_format($payment->amount_minor / 100, 2) }}</p>
 <p>Payment request expires {{ $payment->expires_at->format('j M Y H:i T') }}. Your OTA reservation is managed separately.</p>
 <form method="post" action="{{ $action }}">@csrf<button type="submit">Pay with Paystack</button></form>
