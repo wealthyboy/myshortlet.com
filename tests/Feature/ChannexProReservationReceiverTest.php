@@ -177,9 +177,46 @@ class ChannexProReservationReceiverTest extends TestCase
         $this->assertSame(15506, OtaPaymentRequest::firstOrFail()->amount_minor);
         $this->assertEquals(200, $stay->fresh()->total);
         $this->get(route('admin.reservations.expedia-collect', $stay->id))->assertOk()
-            ->assertSee('value="155.06" readonly', false);
+            ->assertSee('value="155.06"', false)->assertDontSee('value="155.06" readonly', false);
         $form['amount_minor'] = 15506;
         $this->postJson($path, $form + ['payout' => '100.00'])->assertStatus(409);
+        $this->assertSame(1, OtaPaymentRequest::count());
+    }
+
+    public function test_expedia_retry_can_lower_an_abandoned_payment_but_not_a_paid_one(): void
+    {
+        $this->receive($this->payload(['payment_collect' => 'ota']))->assertOk();
+        $this->expediaStaff('Staff');
+        $stay = UserReservation::firstOrFail();
+        $path = route('admin.reservations.expedia-checkout', $stay->id);
+        $form = $this->expediaForm($stay);
+        $first = $this->postJson($path, $form)->assertOk()->json('inline.reference');
+        $transaction = ['reference' => $first, 'amount' => 18932, 'currency' => 'USD'];
+        Http::fake(['api.paystack.co/transaction/verify/*' => Http::sequence()
+            ->push(['status' => true, 'data' => $transaction + ['status' => 'pending']])
+            ->push(['status' => true, 'data' => $transaction + ['status' => 'success']])
+            ->push(['status' => true, 'data' => $transaction + ['status' => 'abandoned']])]);
+        $this->postJson($path, $form + ['payout' => '150.00'])->assertStatus(409);
+        $this->postJson($path, $form + ['payout' => '150.00'])->assertStatus(409);
+        $this->assertSame(18932, OtaPaymentRequest::firstOrFail()->amount_minor);
+        $retry = $this->postJson($path, $form + ['payout' => '150.00'])->assertOk()->assertJsonPath('inline.amount', 15000);
+        $this->assertNotSame($first, $retry->json('inline.reference'));
+        $this->assertSame($first, data_get($stay->fresh()->pricing_snapshot, 'expedia_attempts.0.reference'));
+        $this->assertSame(1, OtaPaymentRequest::count());
+    }
+
+    public function test_expedia_retry_before_paystack_creation_reuses_one_reference(): void
+    {
+        $this->receive($this->payload(['payment_collect' => 'ota']))->assertOk();
+        $this->expediaStaff('Staff');
+        $stay = UserReservation::firstOrFail();
+        $path = route('admin.reservations.expedia-checkout', $stay->id);
+        $first = $this->postJson($path, $this->expediaForm($stay))->assertOk()->json('inline.reference');
+        Http::fake(['api.paystack.co/transaction/verify/*' => Http::response([
+            'status' => false, 'message' => 'Transaction reference not found',
+        ], 404)]);
+        $this->postJson($path, $this->expediaForm($stay) + ['payout' => '100.50'])->assertOk()
+            ->assertJsonPath('inline.reference', $first)->assertJsonPath('inline.amount', 10050);
         $this->assertSame(1, OtaPaymentRequest::count());
     }
 
