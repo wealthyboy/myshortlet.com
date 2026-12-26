@@ -29,7 +29,11 @@ return [
         'webhook_signing_secret' => env('PAYSTACK_WEBHOOK_SIGNING_SECRET'),
         'hotel_collect_currencies' => explode(',', env('PAYSTACK_HOTEL_COLLECT_CURRENCIES', 'NGN,USD')),
         // Only amounts independently verified in Expedia Partner Central, never the guest total.
-        'expedia_payouts' => json_decode(env('PAYSTACK_EXPEDIA_PAYOUTS', '{}'), true) ?: [],
+        'expedia_payouts' => (json_decode(env('PAYSTACK_EXPEDIA_PAYOUTS', '{}'), true) ?: []) + [
+            // Partner Central: Amount to charge Expedia Group, checked 26 Dec 2026.
+            'EXP-2629491200' => ['currency' => 'USD', 'amount_minor' => 172032,
+                'check_in' => '2026-12-26', 'check_out' => '2026-12-29'],
+        ],
         // Values are per individual Paystack charge, in major currency units.
         // Keep these configurable so Finance can change them after Paystack's
         // written confirmation without a code deployment.

@@ -58,7 +58,7 @@ class OtaPaymentController extends Controller
             $secret = (string) config('services.paystack.secret_key');
             $accessCode = null;
             $callback = URL::temporarySignedRoute('ota-payments.return', $payment->expires_at, ['reference' => $reference]);
-            if ($popup && $payment->isExpediaCollect() && $secret === '' && ! $payment->authorization_url) {
+            if ($popup && $payment->isExpediaCollect() && ! $payment->authorization_url) {
                 // Match AVM's invoice checkout. The reference and amount are already frozen in the ledger.
                 $key = config('services.paystack.public_key');
                 abort_unless(filled($key), 503, 'The Paystack public key is missing.');

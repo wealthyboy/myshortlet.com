@@ -53,6 +53,8 @@
             <p class="text-warning">A payment record already exists. Check with Finance before charging again.</p>
         @elseif(!$eligible)
             <p class="text-warning">This booking is not eligible for an Expedia card charge. Check its collection method and current reservation details.</p>
+        @elseif(!$amountMinor)
+            <p class="text-warning">No Expedia card amount is saved for this reservation.</p>
         @elseif(session('payment_status') === 'unconfirmed')
             <p class="text-warning">Payment submitted. Check the transaction in Paystack before collecting again.</p>
         @else
@@ -61,14 +63,10 @@
                 <input type="hidden" name="revision" value="{{ $stay->channex_last_revision_id }}">
                 <input type="hidden" name="currency" value="{{ $stay->currency_code }}">
                 <input type="hidden" name="expedia_reference" value="{{ $stay->invoice }}">
-                @if($amountMinor)
-                    <input type="hidden" name="amount_minor" value="{{ $amountMinor }}">
-                @else
-                    <input type="hidden" name="payout" value="">
-                @endif
+                <input type="hidden" name="amount_minor" value="{{ $amountMinor }}">
                 <input type="hidden" name="confirmed" value="1">
                 <button type="submit" class="btn btn-primary btn-block">Pay with Paystack</button>
-                <p class="text-muted text-center">Enter the Expedia virtual card in Paystack. Do not use the guest’s card.</p>
+                <p class="text-muted text-center">Expedia virtual card</p>
                 <p id="payment-message" role="status" aria-live="polite"></p>
             </form>
             <script src="https://js.paystack.co/v2/inline.js"></script>
@@ -78,16 +76,6 @@
                     const button = form.querySelector('button');
                     const message = document.getElementById('payment-message');
                     form.addEventListener('submit', async function (event) {
-                        const payout = form.elements.namedItem('payout');
-                        if (payout && !payout.value) {
-                            const value = window.prompt('Amount to charge Expedia Group (' + form.elements.currency.value + ')');
-                            if (value === null || !/^\d{1,10}(\.\d{1,2})?$/.test(value.trim()) || Number(value) <= 0) {
-                                event.preventDefault();
-                                if (value !== null) message.textContent = 'Enter the amount shown in Expedia Partner Central, including cents.';
-                                return;
-                            }
-                            payout.value = value.trim();
-                        }
                         if (!window.PaystackPop || !window.fetch) return;
                         event.preventDefault();
                         if (button.disabled) return;
@@ -97,10 +85,7 @@
                             const response = await fetch(form.action, {
                                 method: 'POST', body: new FormData(form), headers: {Accept: 'application/json'}
                             });
-                            if (!response.ok) {
-                                if (payout && response.status === 422) payout.value = '';
-                                throw new Error();
-                            }
+                            if (!response.ok) throw new Error();
                             const checkout = await response.json();
                             if (!checkout.access_code && !checkout.inline) {
                                 window.location.assign(checkout.authorization_url);
