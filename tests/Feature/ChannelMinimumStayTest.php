@@ -41,4 +41,22 @@ class ChannelMinimumStayTest extends TestCase
         Http::assertSent(fn ($request) => $request->data()['channel'] === 'all'
             && $request->data()['expected_channels'] === ['Expedia', 'BookingCom'] && $request->data()['room_type_id'] === 23);
     }
+    public function test_rule_reversal_and_retry_use_the_scoped_channexpro_api(): void
+    {
+        config([
+            'services.channexpro.base_url' => 'https://channexpro.example',
+            'services.channexpro.restrictions_key' => 'restrictions-test',
+            'services.channexpro.restrictions_property_id' => 1,
+        ]);
+        Http::fake(['https://channexpro.example/*' => Http::response(['publication' => 'queued'], 202)]);
+        $controller = app(MinimumStayController::class);
+        $controller->destroy(42);
+        $controller->publish(43);
+        Http::assertSent(fn ($request) => $request->method() === 'DELETE'
+            && $request->url() === 'https://channexpro.example/api/v1/properties/1/arrival-minimums/42'
+            && $request->hasHeader('Authorization', 'Bearer restrictions-test'));
+        Http::assertSent(fn ($request) => $request->method() === 'POST'
+            && $request->url() === 'https://channexpro.example/api/v1/properties/1/arrival-minimums/43/publish'
+            && $request->hasHeader('Authorization', 'Bearer restrictions-test'));
+    }
 }
