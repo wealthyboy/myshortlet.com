@@ -568,6 +568,9 @@ class ApartmentsController extends Controller
      */
     public function show(Request $request, Apartment $apartment)
     {
+        if (! $request->filled('check_in_checkout')) {
+            $request->attributes->set('listing_price_preview_range', BookingPricingService::defaultListingRange());
+        }
 
         abort_unless(
             (bool) $apartment->allow && (bool) optional($apartment->property)->allow,
