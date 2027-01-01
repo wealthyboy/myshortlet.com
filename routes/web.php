@@ -58,6 +58,10 @@ Route::get('invoices/{invoice}/pay', 'InvoicePaymentController@show')
 
 
 Route::group(['middleware' => 'admin', 'prefix' => 'admin'], function () {
+    Route::resource('bills', 'Admin\\Bills\\BillController')->except(['show', 'destroy'])->names('admin.bills');
+    Route::get('bills/{bill}/pdf', 'Admin\\Bills\\BillController@pdf')->name('admin.bills.pdf');
+    Route::post('bills/{bill}/send', 'Admin\\Bills\\BillController@send')->middleware('throttle:5,1')->name('admin.bills.send');
+
     Route::get('service-charge', 'Admin\PowerStats\ServiceChargeController@reports')->name('admin.service-charge.index');
     Route::get('service-charge/create', 'Admin\PowerStats\ServiceChargeController@create')->name('admin.service-charge.create');
     Route::post('service-charge/reports', 'Admin\PowerStats\ServiceChargeController@save')->name('admin.service-charge.reports.store');

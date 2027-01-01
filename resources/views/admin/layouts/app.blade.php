@@ -86,6 +86,9 @@
                     <li class="{{ request()->routeIs('admin.power-stats.*') || request()->routeIs('admin.utility-stats.*') ? 'active' : '' }}">
                         <a href="{{ route('admin.utility-stats.index') }}"><i class="fa fa-bolt"></i><p> Electricity Stats </p></a>
                     </li>
+                    <li class="{{ request()->routeIs('admin.bills.*') ? 'active' : '' }}">
+                        <a href="{{ route('admin.bills.index') }}"><i class="fa fa-file-text-o"></i><p> Bills </p></a>
+                    </li>
                     <li class="{{ request()->routeIs('admin.service-charge.*') ? 'active' : '' }}">
                         <a href="{{ route('admin.service-charge.index') }}"><i class="fa fa-file-text-o"></i><p> Service Charge </p></a>
                     </li>
