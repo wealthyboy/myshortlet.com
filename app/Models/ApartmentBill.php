@@ -28,6 +28,16 @@ class ApartmentBill extends Model
         return $this->charge_type === 'estimated_billing' ? 'Electricity Charge' : 'Service Charge';
     }
 
+    public function getApartmentLabelAttribute()
+    {
+        foreach (\App\Support\UtilityStats::UNITS as $labels) {
+            if (strcasecmp(trim($this->apartment_name), $labels[1]) === 0) {
+                return $labels[0].' — '.$this->apartment_name;
+            }
+        }
+        return $this->apartment_name;
+    }
+
     public function deliveryEmail()
     {
         return $this->recipient_email ?: optional($this->apartment)->owner_email;
