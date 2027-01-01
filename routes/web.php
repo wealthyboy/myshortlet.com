@@ -58,6 +58,13 @@ Route::get('invoices/{invoice}/pay', 'InvoicePaymentController@show')
 
 
 Route::group(['middleware' => 'admin', 'prefix' => 'admin'], function () {
+    Route::get('letterhead-settings', 'Admin\Letters\LetterheadController@edit')->name('admin.letterhead.edit');
+    Route::put('letterhead-settings', 'Admin\Letters\LetterheadController@update')->name('admin.letterhead.update');
+    Route::get('letterhead-settings/assets/{type}', 'Admin\Letters\LetterheadController@asset')->where('type', 'letterhead|signature|stamp')->name('admin.letterhead.asset');
+    Route::resource('letters', 'Admin\Letters\LetterController')->except(['show', 'destroy'])->names('admin.letters');
+    Route::get('letters/{letter}/pdf', 'Admin\Letters\LetterController@pdf')->name('admin.letters.pdf');
+    Route::get('letters/{letter}/assets/{type}', 'Admin\Letters\LetterController@asset')->where('type', 'letterhead|signature|stamp')->name('admin.letters.asset');
+
     Route::resource('bills', 'Admin\\Bills\\BillController')->except(['show', 'destroy'])->names('admin.bills');
     Route::get('bills/{bill}/pdf', 'Admin\\Bills\\BillController@pdf')->name('admin.bills.pdf');
     Route::post('bills/{bill}/send', 'Admin\\Bills\\BillController@send')->middleware('throttle:5,1')->name('admin.bills.send');

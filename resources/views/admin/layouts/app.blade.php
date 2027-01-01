@@ -82,6 +82,12 @@
                     </div>
                 </div>
                 <ul class="nav">
+                    <li class="{{ request()->routeIs('admin.letters.*') ? 'active' : '' }}">
+                        <a href="{{ route('admin.letters.index') }}"><i class="fa fa-envelope-o"></i><p> Letters </p></a>
+                    </li>
+                    <li class="{{ request()->routeIs('admin.letterhead.*') ? 'active' : '' }}">
+                        <a href="{{ route('admin.letterhead.edit') }}"><i class="fa fa-file-image-o"></i><p> Letterhead Settings </p></a>
+                    </li>
                     {{-- POWER-STATS-MODULE-20261202 --}}
                     <li class="{{ request()->routeIs('admin.power-stats.*') || request()->routeIs('admin.utility-stats.*') ? 'active' : '' }}">
                         <a href="{{ route('admin.utility-stats.index') }}"><i class="fa fa-bolt"></i><p> Electricity Stats </p></a>

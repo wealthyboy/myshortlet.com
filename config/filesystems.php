@@ -30,6 +30,12 @@ return [
 
     'disks' => [
 
+        // Signatures and stamps must never be served from the public web root.
+        'avm_letters' => [
+            'driver' => 'local',
+            'root' => storage_path('app/private/avm-letters'),
+        ],
+
         'local' => [
             'driver' => 'local',
             'root' => public_path(),
