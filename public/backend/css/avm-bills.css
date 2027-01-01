@@ -26,3 +26,12 @@
 .avm-bills .card .table-responsive{overflow-x:auto}
 @media(max-width:1100px){.avm-bills .bill-filter-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:600px){.avm-bills .bill-details-grid,.avm-bills .bill-dates-grid,.avm-bills .bill-filter-grid{grid-template-columns:minmax(0,1fr);gap:20px}.avm-bills .bill-section-content{padding:18px}.avm-bills .bill-item{grid-template-columns:minmax(0,1fr) auto;gap:14px}.avm-bills .bill-item>.bill-field:first-child{grid-column:1/-1}.avm-bills .bill-item-actions{padding-top:29px}.avm-bills .bill-section-header{padding:16px 18px}.avm-bills .bill-section-header .btn{padding:10px 14px}}
+.avm-bills [hidden]{display:none!important}
+.avm-bills .bill-section-header .btn,.avm-bills .bill-item-actions .btn{box-shadow:none;text-transform:none;font-size:14px;font-weight:500;line-height:20px;border-radius:5px;padding:8px 14px;height:36px;min-height:36px}
+.avm-bills .bill-item-actions .btn{background:#df3047}
+.avm-bills .bill-item-actions .btn:hover{background:#c72339}
+.avm-bills .bill-item-actions{padding-top:33px}
+.avm-bills.bill-service-charge .bill-item{grid-template-columns:minmax(150px,2fr) repeat(2,minmax(135px,1fr)) minmax(100px,.8fr) auto;gap:16px}
+.avm-bills.bill-service-charge .bill-dates-grid{grid-template-columns:minmax(0,1fr);max-width:320px}
+@media(max-width:1100px){.avm-bills.bill-service-charge .bill-item{grid-template-columns:repeat(3,minmax(0,1fr)) auto}.avm-bills.bill-service-charge .bill-item>.bill-field:first-child{grid-column:1/-1}}
+@media(max-width:600px){.avm-bills.bill-service-charge .bill-item{grid-template-columns:minmax(0,1fr)}.avm-bills.bill-service-charge .bill-item-actions{padding-top:0}.avm-bills.bill-service-charge .bill-dates-grid{max-width:none}}

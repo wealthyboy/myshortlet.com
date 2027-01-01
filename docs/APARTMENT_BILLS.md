@@ -26,3 +26,5 @@ php artisan test --filter=ApartmentBillTest
 ```
 
 Tests use an isolated SQLite database in memory, generate real PDFs and mock mail delivery. Test coverage includes validation, decimal totals, recipient fallback/override, sent-bill protection, PDF escaping, filters, rendered views, mail failure and admin access.
+
+Service Charge bills now require a start/end date on each item. The bill summary period is automatically the earliest item start through the latest item end. PDFs show each item's own period; older saved bills without item periods fall back to their original bill period. Estimated Billing keeps the single bill-level period. Item periods live in the existing JSON column, so this update needs no database migration.

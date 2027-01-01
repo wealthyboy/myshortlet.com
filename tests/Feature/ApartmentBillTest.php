@@ -36,11 +36,18 @@ class ApartmentBillTest extends TestCase
 
     private function data(array $overrides = [])
     {
-        return array_replace([
+        $data = array_replace([
             'recipient_name' => 'Example Owner', 'recipient_email' => '', 'apartment_id' => 1,
             'charge_type' => 'estimated_billing', 'starts_on' => '2027-01-01', 'ends_on' => '2027-01-31',
             'currency' => 'NGN', 'items' => [['description' => 'Electricity', 'amount' => '10.10'], ['description' => 'Water', 'amount' => '0.20']],
         ], $overrides);
+        if ($data['charge_type'] === 'service_charge') {
+            foreach ($data['items'] as &$item) {
+                $item += ['starts_on' => '2027-01-01', 'ends_on' => '2027-01-31'];
+            }
+            unset($item);
+        }
+        return $data;
     }
 
     private function createBill(array $overrides = [])
@@ -105,6 +112,12 @@ class ApartmentBillTest extends TestCase
         $this->assertStringContainsString('Estimated Billing', $html);
         $this->assertStringContainsString('31 Jan 2027', $html);
         $this->assertStringContainsString('data:image/png;base64,', $html);
+        $this->assertStringContainsString('rgb(248,245,244)', $html);
+        $this->assertStringContainsString('#342c27', $html);
+        $this->assertStringContainsString('37 Cooper Road, Ikoyi, Lagos', $html);
+        $this->assertStringContainsString('Payment Details', $html);
+        $this->assertStringContainsString('1305006894', $html);
+        $this->assertStringNotContainsString('Night(s)', $html);
         $this->assertStringContainsString('&lt;script&gt;', $html);
         $response = (new BillController)->pdf($bill);
         $this->assertStringStartsWith('%PDF-', $response->getContent());
@@ -188,6 +201,33 @@ class ApartmentBillTest extends TestCase
         $html = $controller->index(Request::create('/', 'GET'))->render();
         $this->assertStringContainsString('AVM-BILL-000001', $html);
         $this->assertStringContainsString('Download PDF', $html);
+    }
+
+    public function test_service_charge_items_have_independent_periods_and_summary_uses_their_range()
+    {
+        $bill = $this->createBill(['charge_type' => 'service_charge', 'items' => [
+            ['description' => 'Water', 'amount' => '10', 'starts_on' => '2027-02-01', 'ends_on' => '2027-02-28'],
+            ['description' => 'Security', 'amount' => '20', 'starts_on' => '2027-01-15', 'ends_on' => '2027-03-15'],
+        ]]);
+        $this->assertSame('2027-01-15', $bill->starts_on->format('Y-m-d'));
+        $this->assertSame('2027-03-15', $bill->ends_on->format('Y-m-d'));
+        $this->assertSame('2027-02-01', $bill->items[0]['starts_on']);
+        $this->assertSame(3000, $bill->total_minor);
+        $html = view('admin.bills.pdf', compact('bill'))->render();
+        $this->assertStringContainsString('28 Feb 2027', $html);
+        $this->assertStringContainsString('15 Mar 2027', $html);
+    }
+
+    public function test_each_service_item_requires_a_valid_ordered_period()
+    {
+        foreach ([['starts_on' => '', 'ends_on' => '2027-01-31'], ['starts_on' => '2027-02-10', 'ends_on' => '2027-02-01']] as $period) {
+            try {
+                $this->createBill(['charge_type' => 'service_charge', 'items' => [array_merge(['description' => 'Water', 'amount' => '10'], $period)]]);
+                $this->fail('Item period must be valid');
+            } catch (\Illuminate\Validation\ValidationException $exception) {
+                $this->assertNotEmpty($exception->errors());
+            }
+        }
     }
 
     public function test_bill_routes_require_admin_access()
