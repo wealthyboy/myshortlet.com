@@ -35,3 +35,5 @@
 .avm-bills.bill-service-charge .bill-dates-grid{grid-template-columns:minmax(0,1fr);max-width:320px}
 @media(max-width:1100px){.avm-bills.bill-service-charge .bill-item{grid-template-columns:repeat(3,minmax(0,1fr)) auto}.avm-bills.bill-service-charge .bill-item>.bill-field:first-child{grid-column:1/-1}}
 @media(max-width:600px){.avm-bills.bill-service-charge .bill-item{grid-template-columns:minmax(0,1fr)}.avm-bills.bill-service-charge .bill-item-actions{padding-top:0}.avm-bills.bill-service-charge .bill-dates-grid{max-width:none}}
+.avm-bills .btn{border-radius:5px;box-shadow:none;text-transform:none;font-weight:500;padding:9px 16px;min-height:36px}
+.avm-bills .bill-item-actions .btn{height:38px;padding:8px 14px;background:#dc3545}
