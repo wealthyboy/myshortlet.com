@@ -1,0 +1,28 @@
+/* Bills use AVM's existing cards and table theme; grids avoid legacy float collisions. */
+.avm-bills .bill-page-heading{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:16px}
+.avm-bills .bill-page-title{font-size:26px;font-weight:500;margin:12px 0 18px}
+.avm-bills .bill-page-heading .bill-page-title{margin:0}
+.avm-bills .bill-filter-card .card-content{padding:20px}
+.avm-bills .bill-filter-card .card-title{padding-top:10px;margin-bottom:20px}
+.avm-bills .bill-filter-grid{display:grid;grid-template-columns:minmax(150px,1.4fr) repeat(4,minmax(120px,1fr));gap:24px;margin:24px 0 12px}
+.avm-bills .bill-filter-actions,.avm-bills .bill-footer-actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.avm-bills .bill-details-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px}
+.avm-bills .bill-dates-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px;margin-top:24px}
+.avm-bills .bill-field{min-width:0;float:none;margin:0;padding:0}
+.avm-bills .bill-field label{display:block;position:static;margin:0 0 8px;line-height:1.5}
+.avm-bills .bill-field .form-control{width:100%;max-width:100%;box-sizing:border-box;margin:0}
+.avm-bills .bill-help,.avm-bills small{display:block;color:#777;font-size:13px;line-height:1.5;margin-top:8px;overflow-wrap:anywhere}
+.avm-bills .bill-section-header{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;background:#352d28;color:#fff;padding:18px 24px;font-size:20px;border-radius:6px 6px 0 0}
+.avm-bills .bill-section-header .btn{margin:0;flex-shrink:0}
+.avm-bills .bill-section-content{padding:24px}
+.avm-bills.bill-form .bill-field label{color:#352d28}
+.avm-bills.bill-form .form-control{border:1px solid #ccc;border-radius:4px;padding:8px 12px;background-image:none;height:44px}
+.avm-bills .bill-item{display:grid;grid-template-columns:minmax(0,1fr) minmax(130px,24%) auto;gap:24px;align-items:start;margin-bottom:24px}
+.avm-bills .bill-item-actions{padding-top:29px;min-width:0}
+.avm-bills .bill-item-actions .btn{margin:0;white-space:nowrap;padding:12px 18px;height:44px}
+.avm-bills .bill-total{text-align:right;font-size:16px;margin:8px 0 0;padding-top:16px;border-top:1px solid #eee}
+.avm-bills .bill-list-actions{min-width:180px}
+.avm-bills .bill-list-actions form{display:inline-block;margin:0}
+.avm-bills .card .table-responsive{overflow-x:auto}
+@media(max-width:1100px){.avm-bills .bill-filter-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.avm-bills .bill-details-grid,.avm-bills .bill-dates-grid,.avm-bills .bill-filter-grid{grid-template-columns:minmax(0,1fr);gap:20px}.avm-bills .bill-section-content{padding:18px}.avm-bills .bill-item{grid-template-columns:minmax(0,1fr) auto;gap:14px}.avm-bills .bill-item>.bill-field:first-child{grid-column:1/-1}.avm-bills .bill-item-actions{padding-top:29px}.avm-bills .bill-section-header{padding:16px 18px}.avm-bills .bill-section-header .btn{padding:10px 14px}}
