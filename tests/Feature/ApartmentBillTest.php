@@ -87,6 +87,7 @@ class ApartmentBillTest extends TestCase
         Mail::shouldReceive('send')->once()->withArgs(function ($view, $data, $callback) {
             $message = \Mockery::mock(\Illuminate\Mail\Message::class);
             $message->shouldReceive('to')->once()->with('override@example.com')->andReturnSelf();
+            $message->shouldReceive('bcc')->once()->with('info@avenuemontaigne.ng')->andReturnSelf();
             $message->shouldReceive('subject')->once()->with(\Mockery::on(function ($s) { return strpos($s, 'Service Charge') !== false; }))->andReturnSelf();
             $message->shouldReceive('attachData')->once()->with(\Mockery::on(function ($pdf) { return strpos($pdf, '%PDF-') === 0; }), 'AVM-BILL-000001.pdf', ['mime' => 'application/pdf'])->andReturnSelf();
             $callback($message);
@@ -109,14 +110,14 @@ class ApartmentBillTest extends TestCase
     {
         $bill = $this->createBill(['items' => [['description' => '<script>test</script>', 'amount' => '1']]]);
         $html = view('admin.bills.pdf', compact('bill'))->render();
-        $this->assertStringContainsString('Estimated Billing', $html);
+        $this->assertStringContainsString('Electricity Charge', $html);
         $this->assertStringContainsString('31 Jan 2027', $html);
         $this->assertStringContainsString('data:image/png;base64,', $html);
         $this->assertStringContainsString('rgb(248,245,244)', $html);
         $this->assertStringContainsString('#342c27', $html);
         $this->assertStringContainsString('37 Cooper Road, Ikoyi, Lagos', $html);
         $this->assertStringContainsString('Payment Details', $html);
-        $this->assertStringContainsString('1305006894', $html);
+        $this->assertStringContainsString('1309013582', $html);
         $this->assertStringNotContainsString('Night(s)', $html);
         $this->assertStringContainsString('&lt;script&gt;', $html);
         $response = (new BillController)->pdf($bill);
@@ -148,6 +149,7 @@ class ApartmentBillTest extends TestCase
         Mail::shouldReceive('send')->once()->withArgs(function ($view, $data, $callback) {
             $message = \Mockery::mock(\Illuminate\Mail\Message::class);
             $message->shouldReceive('to')->once()->with('owner@example.com')->andReturnSelf();
+            $message->shouldReceive('bcc')->once()->with('info@avenuemontaigne.ng')->andReturnSelf();
             $message->shouldReceive('subject')->once()->andReturnSelf();
             $message->shouldReceive('attachData')->once()->andReturnSelf();
             $callback($message);
@@ -228,6 +230,33 @@ class ApartmentBillTest extends TestCase
                 $this->assertNotEmpty($exception->errors());
             }
         }
+    }
+
+    public function test_bills_feed_report_ledgers_once_and_updates_replace_the_amount()
+    {
+        Schema::create('power_estimated_utility_bills', function (Blueprint $t) {
+            $t->id(); $t->unsignedBigInteger('apartment_bill_id')->nullable()->unique();
+            $t->string('unit'); $t->date('bill_date'); $t->decimal('amount',18,2); $t->text('description'); $t->timestamps();
+        });
+        Schema::create('service_charge_transactions', function (Blueprint $t) {
+            $t->id(); $t->unsignedBigInteger('apartment_bill_id')->nullable()->unique();
+            foreach (['transid','acctid','apartment_key','description','raw_record'] as $name) $t->text($name);
+            foreach (['debit','credit','balance'] as $name) $t->decimal($name,18,2);
+            $t->dateTime('tstamp'); $t->timestamps();
+        });
+        $bill = $this->createBill();
+        \App\Support\ApartmentBillReports::sync($bill);
+        $this->assertSame(1, DB::table('power_estimated_utility_bills')->count());
+        $this->assertEquals(10.30, DB::table('power_estimated_utility_bills')->sum('amount'));
+        $bill->update(['charge_type'=>'service_charge','total_minor'=>2500]);
+        \App\Support\ApartmentBillReports::sync($bill);
+        \App\Support\ApartmentBillReports::sync($bill);
+        $this->assertSame(0, DB::table('power_estimated_utility_bills')->count());
+        $this->assertSame(1, DB::table('service_charge_transactions')->count());
+        $this->assertEquals(25, DB::table('service_charge_transactions')->sum('debit'));
+        $this->assertEquals(0, DB::table('service_charge_transactions')->sum('credit'));
+        $bill->update(['currency'=>'USD']);
+        $this->assertFalse(\App\Support\ApartmentBillReports::sync($bill));
     }
 
     public function test_bill_routes_require_admin_access()

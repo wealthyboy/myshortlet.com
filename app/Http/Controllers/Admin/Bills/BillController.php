@@ -60,7 +60,10 @@ class BillController extends Controller
 
     public function store(Request $request)
     {
-        ApartmentBill::create($this->validated($request));
+        \Illuminate\Support\Facades\DB::transaction(function () use ($request) {
+            $bill = ApartmentBill::create($this->validated($request));
+            \App\Support\ApartmentBillReports::sync($bill);
+        });
         return redirect()->route('admin.bills.index')->with('success', 'Bill saved. Review it before sending.');
     }
 
@@ -74,7 +77,10 @@ class BillController extends Controller
         try {
             $bill->refresh();
             abort_if($bill->sent_at !== null, 422, 'Sent bills cannot be edited. Create a new bill for corrections.');
-            $bill->update($this->validated($request));
+            \Illuminate\Support\Facades\DB::transaction(function () use ($bill, $request) {
+                $bill->update($this->validated($request));
+                \App\Support\ApartmentBillReports::sync($bill);
+            });
         } finally {
             $lock->release();
         }
@@ -147,6 +153,7 @@ class BillController extends Controller
                 $pdf = $this->document($bill)->output();
                 Mail::send('admin.bills.email', compact('bill'), function ($message) use ($bill, $email, $pdf) {
                     $message->to($email)
+                        ->bcc('info@avenuemontaigne.ng')
                         ->subject($bill->title.' · '.$bill->apartment_name.' · '.$bill->reference)
                         ->attachData($pdf, $bill->reference.'.pdf', ['mime' => 'application/pdf']);
                 });

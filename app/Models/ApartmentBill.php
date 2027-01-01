@@ -25,7 +25,7 @@ class ApartmentBill extends Model
 
     public function getTitleAttribute()
     {
-        return $this->charge_type === 'estimated_billing' ? 'Estimated Billing' : 'Service Charge';
+        return $this->charge_type === 'estimated_billing' ? 'Electricity Charge' : 'Service Charge';
     }
 
     public function deliveryEmail()

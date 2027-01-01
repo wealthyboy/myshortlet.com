@@ -23,7 +23,7 @@ table{width:100%;border-collapse:collapse}
 <td align="right" class="invoice-meta"><h4>{{ $bill->title }} #{{ $bill->reference }}</h4><span class="invoice-date">Date: {{ $bill->created_at->format('jS F Y') }}</span><div class="period">Period: {{ $bill->starts_on->format('d M Y') }} – {{ $bill->ends_on->format('d M Y') }}</div></td>
 </tr></table>
 <table class="client-company"><tr>
-<td width="50%"><strong>Client</strong><br>{{ $bill->recipient_name }}<br>{{ $bill->apartment_name }}@if($bill->deliveryEmail())<br>{{ $bill->deliveryEmail() }}@endif</td>
+<td width="50%"><strong>Resident</strong><br>{{ $bill->recipient_name }}<br>{{ $bill->apartment_name }}@if($bill->deliveryEmail())<br>{{ $bill->deliveryEmail() }}@endif</td>
 <td width="50%" align="right"><strong>Avenue Montaigne Limited</strong><br>37 Cooper Road, Ikoyi, Lagos<br>info@avenuemontaigne.ng<br>+234 701 897 1322</td>
 </tr></table>
 <table class="items"><thead><tr><th>Description</th><th width="25%">Amount</th></tr></thead><tbody>

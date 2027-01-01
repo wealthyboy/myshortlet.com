@@ -181,9 +181,9 @@
                 <h6 class="font-weight-bold mb-2">Payment Details</h6>
                 <div class="payment-details">
                     {!! nl2br(e($data['payment_info'] ?? 'Please make payment using the following details:
-                    Avenue Montaigne Limited
+                    KOYA PROPERTIES
                     Providus Bank
-                    1305006894')) !!}
+                    1309013582')) !!}
                 </div>
             </div>
 

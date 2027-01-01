@@ -104,9 +104,9 @@ class Invoice extends Model
         }
 
         return "Please make payment using the following details:\n"
-            . "Avenue Montaigne Limited\n"
+            . "KOYA PROPERTIES\n"
             . "Providus Bank\n"
-            . "1305006894";
+            . "1309013582";
     }
 
     protected static function boot()
